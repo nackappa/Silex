@@ -51,6 +51,8 @@ public sealed class AppSettings
     public bool ShowLyrics { get; set; }
     /// <summary>The capsule is tucked away at the top edge (right-click toggles).</summary>
     public bool Tucked { get; set; }
+    /// <summary>Show the power button (shut down / restart) in the panel header.</summary>
+    public bool EnablePowerButton { get; set; } = true;
     public bool EnableSystemMonitor { get; set; } = true;
     public bool EnableNotes { get; set; } = true;
     public bool EnableTimer { get; set; } = true;

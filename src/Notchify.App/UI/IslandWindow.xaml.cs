@@ -219,6 +219,8 @@ public partial class IslandWindow : Window
         TabNotes.Visibility = Vis(s.EnableNotes);
         TabTimer.Visibility = Vis(s.EnableTimer);
         QuickNoteButton.Visibility = Vis(s.EnableNotes);
+        PowerButton.Visibility = Vis(s.EnablePowerButton);
+        if (!s.EnablePowerButton) _services.Panel.Power.Cancel();
         if (!IsTabEnabled(_tab)) SelectTab(FirstEnabledTab() ?? "Media", persist: false);
         else UpdatePages();
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => MoveTabIndicator(animate: false));
@@ -395,7 +397,9 @@ public partial class IslandWindow : Window
             var typing = _typingMode && IsActive && Keyboard.FocusedElement is TextBoxBase;
             if (inside) _stickyRemaining = 0;
             else if (_stickyRemaining > 0) _stickyRemaining -= dt;
-            var keepOpen = _pinned || inside || typing || Mouse.Captured is not null || _stickyRemaining > 0;
+            // The power menu stays on screen until the user decides (or cancels).
+            var keepOpen = _pinned || inside || typing || Mouse.Captured is not null || _stickyRemaining > 0
+                           || _services.Panel.Power.IsOpen;
             if (keepOpen)
             {
                 _leaveTime = 0;
@@ -530,6 +534,7 @@ public partial class IslandWindow : Window
         if (_state == CapsuleState.Collapsed) return;
         var wasExpanded = _state == CapsuleState.Expanded;
         _state = CapsuleState.Collapsed;
+        _services.Panel.Power.Cancel(); // never leave a shutdown countdown running out of sight
         _hoverTime = 0;
         if (wasExpanded)
         {

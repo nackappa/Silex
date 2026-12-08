@@ -19,6 +19,7 @@ public sealed class PanelContext
     public required SystemViewModel System { get; init; }
     public required NotesViewModel Notes { get; init; }
     public required TimerViewModel Timer { get; init; }
+    public required PowerViewModel Power { get; init; }
 }
 
 /// <summary>Composition root: creates and owns every service and view model.</summary>
@@ -55,6 +56,7 @@ public sealed class AppServices : IDisposable
             System = systemVm,
             Notes = new NotesViewModel(NotesStore),
             Timer = new TimerViewModel(SystemClock.Instance, Settings.Current, () => _settingsSave.Run(SaveSettings)),
+            Power = new PowerViewModel(SaveEverything),
         };
     }
 
@@ -65,6 +67,14 @@ public sealed class AppServices : IDisposable
     public LyricsService Lyrics { get; }
     public SystemMonitorService SystemMonitor { get; }
     public PanelContext Panel { get; }
+
+    /// <summary>Persists notes and settings right now (before shutdown/restart).</summary>
+    public void SaveEverything()
+    {
+        _settingsSave.Flush();
+        Panel.Notes.OnPanelClosed();
+        SaveSettings();
+    }
 
     public void SaveSettings()
     {

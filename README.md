@@ -47,6 +47,12 @@ Sem o Inno Setup, a pasta `artifacts\publish` já é uma versão portátil: bast
 
 - **Passe o mouse** sobre a cápsula para expandir (ou configure para abrir com clique). Ao sair, ela recolhe após um pequeno atraso.
 - **📌 Fixar** (no canto do painel) mantém o painel aberto. `Esc` recolhe.
+- **Energia**: o botão de desligar no topo do painel abre um menu com Reiniciar e Desligar.
+  - Nada acontece com um clique só: depois de escolher, começa uma contagem de 5 segundos que dá para cancelar (ou pular com "Agora").
+  - Recolher o painel ou apertar `Esc` também cancela.
+  - Antes de desligar, notas e configurações são salvas.
+  - O desligamento é o normal do Windows, não forçado: apps com algo sem salvar ainda podem perguntar.
+  - O botão pode ser ocultado nas configurações.
 - **Botão direito** no notch (aberto ou fechado) faz ele subir e esconder, deixando só a beiradinha no topo da tela.
   - Passar o mouse na beirada mostra um pouco mais dela.
   - Clique, esquerdo ou direito, traz ele de volta.

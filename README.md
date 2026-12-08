@@ -8,6 +8,8 @@ Aplicativo nativo para **Windows 10 (2004+) e Windows 11**, escrito em **C# / WP
 
 ## Instalação e execução
 
+**Mais fácil:** baixe o `Notchify-Setup-1.0.0.exe` em [Releases](https://github.com/renatonack/Notchify/releases/latest) e execute. Não precisa de administrador nem do .NET instalado. Como o instalador não tem assinatura digital, o SmartScreen do Windows pode avisar na primeira vez: clique em **Mais informações → Executar assim mesmo**.
+
 ### Opção 1: rodar a partir do código-fonte
 
 1. Instale o SDK do .NET 10 (apenas para o seu usuário, sem administrador):

@@ -1,0 +1,113 @@
+<UserControl x:Class="Notchify.App.UI.Panels.MediaPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:Notchify.App.UI"
+             xmlns:c="clr-namespace:Notchify.App.UI.Controls">
+    <Grid>
+        <!-- Nothing playing -->
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" ui:Motion.ShowFade="True"
+                    Visibility="{Binding HasNoMedia, Converter={StaticResource BoolToVis}}">
+            <TextBlock Style="{StaticResource Icon}" Text="&#xE8D6;" FontSize="26" Foreground="{StaticResource TextTertiary}" />
+            <TextBlock Style="{StaticResource BaseText}" Text="Nada tocando" Margin="0,10,0,2" HorizontalAlignment="Center" Foreground="{StaticResource TextSecondary}" />
+            <TextBlock Style="{StaticResource Caption}" HorizontalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource TextTertiary}"
+                       Text="Reproduza algo no Spotify, no navegador ou em outro player compatível." />
+        </StackPanel>
+
+        <!-- Now playing -->
+        <Grid Visibility="{Binding HasMedia, Converter={StaticResource BoolToVis}}" ui:Motion.ShowFade="True">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Artwork -->
+            <Border x:Name="Artwork" Width="132" Height="132" CornerRadius="16" Background="{StaticResource Fill1}" VerticalAlignment="Center" ClipToBounds="True">
+                <Grid>
+                    <TextBlock Style="{StaticResource Icon}" Text="&#xE8D6;" FontSize="30" Foreground="{StaticResource TextTertiary}" />
+                    <Border x:Name="ArtworkImage" CornerRadius="16" Visibility="{Binding HasThumbnail, Converter={StaticResource BoolToVis}}">
+                        <Border.Background>
+                            <ImageBrush ImageSource="{Binding Thumbnail}" Stretch="UniformToFill" />
+                        </Border.Background>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Column="1" Margin="22,4,0,4" VerticalAlignment="Center">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource BaseText}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="SemiBold"
+                               Text="{Binding DisplayTitle}" TextTrimming="CharacterEllipsis" ToolTip="{Binding DisplayTitle}" ui:Motion.ChangeFade="True" />
+                    <c:VisualizerView x:Name="Visualizer" Grid.Column="1" Height="22" Margin="14,0,0,0" VerticalAlignment="Center"
+                                      BarBrush="{StaticResource TextPrimary}" />
+                    <ToggleButton Grid.Column="2" Style="{StaticResource ToggleIconButton}" Width="28" Height="28" Margin="8,-4,-4,-4" FontSize="13"
+                                  Content="&#xE90B;" ToolTip="Mostrar letra" IsChecked="{Binding ShowLyrics, Mode=TwoWay}"
+                                  Visibility="{Binding LyricsAvailable, Converter={StaticResource BoolToVis}}" />
+                </Grid>
+
+                <!-- Track details (artist, player) or, in lyrics mode, the lyrics. -->
+                <StackPanel Grid.Row="1" Visibility="{Binding ShowTrackDetails, Converter={StaticResource BoolToVis}}" ui:Motion.ShowFade="True">
+                    <TextBlock Style="{StaticResource BaseText}" Foreground="{StaticResource TextSecondary}" Margin="0,3,0,0"
+                               Text="{Binding Artist}" TextTrimming="CharacterEllipsis" ui:Motion.ChangeFade="True"
+                               Visibility="{Binding HasArtist, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Style="{StaticResource Caption}" Foreground="{StaticResource TextTertiary}" Margin="0,3,0,0"
+                               Text="{Binding SourceApp}" Visibility="{Binding HasSourceLine, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+
+                <Grid Grid.Row="2" Height="104" Margin="0,6,0,0" Visibility="{Binding ShowLyrics, Converter={StaticResource BoolToVis}}" ui:Motion.ShowFade="True">
+                    <c:LyricsView x:Name="Lyrics" Lines="{Binding LyricLines}" CurrentIndex="{Binding CurrentLyricIndex}"
+                                  Visibility="{Binding HasSyncedLyrics, Converter={StaticResource BoolToVis}}" />
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding HasPlainLyrics, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Caption}" Foreground="{StaticResource TextTertiary}" Text="Letra sem sincronização" Margin="0,0,0,4" />
+                            <TextBlock Style="{StaticResource BaseText}" Text="{Binding PlainLyrics}" TextWrapping="Wrap" LineHeight="19" Margin="0,0,8,0" />
+                        </StackPanel>
+                    </ScrollViewer>
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left" Visibility="{Binding HasLyricsMessage, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Style="{StaticResource BaseText}" Foreground="{StaticResource TextSecondary}" Text="{Binding LyricsMessage}"
+                                   TextWrapping="Wrap" ui:Motion.ChangeFade="True" />
+                        <Button Style="{StaticResource PillButton}" Content="Tentar de novo" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                Command="{Binding RetryLyricsCommand}" Visibility="{Binding CanRetryLyrics, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Progress (only when the source reports a timeline) -->
+                <Grid Grid.Row="3" Margin="0,16,0,0" Visibility="{Binding HasTimeline, Converter={StaticResource BoolToVis}}" ui:Motion.ShowFade="True">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <c:MiniBar x:Name="Progress" Value="{Binding Progress}" Fill="{StaticResource TextPrimary}" IsSeekable="{Binding CanSeek}"
+                               Cursor="Hand" />
+                    <Grid Grid.Row="1" Margin="0,6,0,0">
+                        <TextBlock Style="{StaticResource Caption}" Typography.NumeralAlignment="Tabular" Text="{Binding PositionText}" />
+                        <TextBlock Style="{StaticResource Caption}" Typography.NumeralAlignment="Tabular" Text="{Binding DurationText}" HorizontalAlignment="Right" />
+                    </Grid>
+                </Grid>
+
+                <!-- Controls -->
+                <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
+                    <Button Style="{StaticResource IconButton}" Width="38" Height="38" FontSize="15" Content="&#xE892;"
+                            Command="{Binding PreviousCommand}" ToolTip="Anterior" />
+                    <Button Style="{StaticResource PrimaryRoundButton}" Margin="14,0"
+                            Command="{Binding PlayPauseCommand}" ToolTip="Reproduzir / pausar">
+                        <TextBlock Text="{Binding PlayPauseGlyph}" FontFamily="{StaticResource IconFont}" ui:Motion.ChangeFade="True" />
+                    </Button>
+                    <Button Style="{StaticResource IconButton}" Width="38" Height="38" FontSize="15" Content="&#xE893;"
+                            Command="{Binding NextCommand}" ToolTip="Próxima" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

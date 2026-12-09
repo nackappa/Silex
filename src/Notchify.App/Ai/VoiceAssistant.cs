@@ -1,0 +1,457 @@
+using System.IO;
+using System.Threading.Channels;
+using NAudio.Wave;
+using Notchify.Core;
+using Notchify.Core.Ai;
+using Notchify.Core.Diagnostics;
+using SherpaOnnx;
+
+namespace Notchify.App.Ai;
+
+public enum VoiceState
+{
+    Off,
+    Preparing,     // downloading / loading the voice models
+    Listening,     // waiting for "Silex"
+    Awake,         // heard "Silex", waiting for the question
+    Thinking,      // the AI is answering
+    Speaking,      // reading the answer aloud
+    Failed,
+}
+
+/// <summary>
+/// Hands-free assistant: listens for the wake word ("Silex"), transcribes the question,
+/// asks the local AI and reads the answer aloud with a neural voice. Everything runs on
+/// this PC (Silero VAD + Whisper + Piper through sherpa-onnx); the only network use is the
+/// one-time model download. The microphone is processed in memory and never recorded.
+/// </summary>
+public sealed class VoiceAssistant : IDisposable
+{
+    private const int SampleRate = 16000;
+    private const int VadWindow = 512;                 // Silero VAD frame at 16 kHz
+    private static readonly TimeSpan AwakeWindow = TimeSpan.FromSeconds(7);
+
+    private readonly Func<string, CancellationToken, Task<string>> _answer;
+    private readonly Channel<float[]> _audio = Channel.CreateBounded<float[]>(new BoundedChannelOptions(200) { FullMode = BoundedChannelFullMode.DropOldest });
+    private readonly object _sync = new();
+    private CancellationTokenSource? _cts;
+    private Task? _worker;
+    private WaveInEvent? _mic;
+    private VoiceActivityDetector? _vad;
+    private KeywordSpotter? _kws;
+    private OnlineStream? _kwsStream;
+    private DateTime _kwsHitAt = DateTime.MinValue;
+    private OfflineRecognizer? _asr;
+    private OfflineTts? _tts;
+    private string _voice = VoiceModels.DefaultVoice;
+    private DateTime _awakeUntil;
+    private volatile bool _muted;     // true while speaking, so it never hears itself
+    private WaveOutEvent? _player;
+
+    /// <param name="answer">Asks the AI (shows the exchange in the UI) and returns the answer text.</param>
+    public VoiceAssistant(Func<string, CancellationToken, Task<string>> answer)
+    {
+        _answer = answer;
+    }
+
+    /// <summary>Raised (any thread) on state changes.</summary>
+    public event EventHandler? StateChanged;
+
+    /// <summary>Test hook: every transcription (never written to disk or logs).</summary>
+    public event EventHandler<string>? Transcribed;
+
+    /// <summary>Raised (any thread) when the wake word was heard; the UI can react.</summary>
+    public event EventHandler? WakeHeard;
+
+    public VoiceState State { get; private set; } = VoiceState.Off;
+    public string? Error { get; private set; }
+    public double DownloadFraction { get; private set; }
+
+    /// <summary>Temporarily ignore the microphone (e.g. while a fullscreen game is running).</summary>
+    public bool Paused { get; set; }
+
+    public string Voice
+    {
+        get => _voice;
+        set
+        {
+            if (!VoiceModels.Voices.ContainsKey(value) || value == _voice) return;
+            _voice = value;
+            lock (_sync)
+            {
+                _tts?.Dispose();
+                _tts = null; // reloaded on next use
+            }
+        }
+    }
+
+    public bool IsRunning => _worker is { IsCompleted: false };
+
+    /// <summary>Test hook: receives audio that would be played (samples, rate) instead of the speakers.</summary>
+    public Func<float[], int, CancellationToken, Task>? PlaybackOverride { get; set; }
+
+    /// <summary>Test hook: feeds 16 kHz mono audio as if it came from the microphone.</summary>
+    public void InjectAudio(float[] samples16k) => _audio.Writer.TryWrite(samples16k);
+
+    private bool _useMicrophone = true;
+
+    public void Start(bool useMicrophone = true)
+    {
+        if (IsRunning) return;
+        _useMicrophone = useMicrophone;
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+        _worker = Task.Run(() => RunAsync(ct), ct);
+    }
+
+    /// <summary>Push-to-talk: skip the wake word and listen for a question right away.</summary>
+    public void ListenNow()
+    {
+        if (State is not (VoiceState.Listening or VoiceState.Awake)) return;
+        _awakeUntil = DateTime.UtcNow + AwakeWindow;
+        SetState(VoiceState.Awake);
+        _ = PlayAsync(Chime(), CancellationToken.None);
+    }
+
+    public void Stop()
+    {
+        _cts?.Cancel();
+        StopMic();
+        StopPlayback();
+        SetState(VoiceState.Off);
+    }
+
+    // ───────────────────────────── main loop ─────────────────────────────
+
+    private async Task RunAsync(CancellationToken ct)
+    {
+        try
+        {
+            SetState(VoiceState.Preparing);
+            var dir = await VoiceModels.EnsureAsync(_voice, p =>
+            {
+                if (p - DownloadFraction < 0.01 && p < 1) return; // at most ~100 updates
+                DownloadFraction = p;
+                StateChanged?.Invoke(this, EventArgs.Empty);
+            }, ct);
+            LoadRecognition(dir);
+            if (_useMicrophone) StartMic();
+            Log.Info($"Voice assistant listening (microphone: {(_useMicrophone ? WaveInEvent.GetCapabilities(0).ProductName : "test input")}).");
+            SetState(VoiceState.Listening);
+
+            var frame = new List<float>(VadWindow * 4);
+            await foreach (var chunk in _audio.Reader.ReadAllAsync(ct))
+            {
+                if (_muted || Paused) { frame.Clear(); continue; }
+                SpotKeyword(chunk);
+                frame.AddRange(chunk);
+                var offset = 0;
+                while (frame.Count - offset >= VadWindow)
+                {
+                    _vad!.AcceptWaveform(frame.GetRange(offset, VadWindow).ToArray());
+                    offset += VadWindow;
+                }
+                frame.RemoveRange(0, offset);
+
+                while (!_vad!.IsEmpty())
+                {
+                    var samples = _vad.Front().Samples;
+                    _vad.Pop();
+                    await HandleUtteranceAsync(samples, ct);
+                }
+
+                if (State == VoiceState.Awake && DateTime.UtcNow > _awakeUntil) SetState(VoiceState.Listening);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Voice assistant stopped.", ex);
+            Error = ex is IOException or System.Net.Http.HttpRequestException
+                ? "Não foi possível baixar os arquivos de voz. Verifique a internet."
+                : "O microfone ou a voz não puderam ser iniciados.";
+            SetState(VoiceState.Failed);
+        }
+        finally
+        {
+            StopMic();
+        }
+    }
+
+    private async Task HandleUtteranceAsync(float[] samples, CancellationToken ct)
+    {
+        if (samples.Length < SampleRate * 0.35) return;       // clicks and coughs
+        if (samples.Length > SampleRate * 20) return;         // long monologues are never commands
+
+        // Did the keyword spotter hear "Silex" during this utterance?
+        var spotted = DateTime.UtcNow - _kwsHitAt < TimeSpan.FromSeconds(samples.Length / (double)SampleRate + 1.5);
+        if (spotted) _kwsHitAt = DateTime.MinValue;
+
+        var text = Transcribe(samples);
+        Transcribed?.Invoke(this, text);
+        if (string.IsNullOrWhiteSpace(text) && !spotted) return;
+
+        string question;
+        if (State == VoiceState.Awake)
+        {
+            // Already woken: this utterance is the question (it may repeat the wake word).
+            var again = WakeWord.Match(text);
+            question = again.Matched ? again.Question : text.Trim();
+            if (question.Length == 0) { _awakeUntil = DateTime.UtcNow + AwakeWindow; return; }
+        }
+        else
+        {
+            var match = WakeWord.Match(text);
+            // The spotter is the main detector; Whisper's transcript is the backup and gives the question.
+            if (!match.Matched && spotted) match = new WakeMatch(true, WakeWord.QuestionAfterGarbledWake(text));
+            if (!match.Matched) return;
+            Log.Info("Wake word heard.");
+            WakeHeard?.Invoke(this, EventArgs.Empty);
+            if (!match.HasQuestion)
+            {
+                _awakeUntil = DateTime.UtcNow + AwakeWindow;
+                SetState(VoiceState.Awake);
+                await PlayAsync(Chime(), ct);
+                return;
+            }
+            question = match.Question;
+        }
+
+        SetState(VoiceState.Thinking);
+        string answer;
+        try
+        {
+            answer = await _answer(question, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.Error("Voice question failed.", ex);
+            answer = "Desculpe, não consegui responder agora.";
+        }
+
+        if (!string.IsNullOrWhiteSpace(answer))
+        {
+            SetState(VoiceState.Speaking);
+            await SpeakAsync(answer, ct);
+        }
+        SetState(VoiceState.Listening);
+    }
+
+    private void SpotKeyword(float[] chunk)
+    {
+        if (_kws is null || _kwsStream is null) return;
+        _kwsStream.AcceptWaveform(SampleRate, chunk);
+        while (_kws.IsReady(_kwsStream))
+        {
+            _kws.Decode(_kwsStream);
+            if (string.IsNullOrEmpty(_kws.GetResult(_kwsStream).Keyword)) continue;
+            _kws.Reset(_kwsStream);
+            _kwsHitAt = DateTime.UtcNow;
+        }
+    }
+
+    private string Transcribe(float[] samples)
+    {
+        using var stream = _asr!.CreateStream();
+        stream.AcceptWaveform(SampleRate, samples);
+        _asr.Decode(stream);
+        return stream.Result.Text.Trim();
+    }
+
+    // ───────────────────────────── speaking ─────────────────────────────
+
+    /// <summary>Reads text aloud with the selected neural voice.</summary>
+    public async Task SpeakAsync(string text, CancellationToken ct = default)
+    {
+        var clean = SpeechText.ForSpeech(text);
+        if (clean.Length == 0) return;
+        var voice = _voice;
+        if (!VoiceModels.IsReady(voice)) await VoiceModels.EnsureAsync(voice, _ => { }, ct); // a newly chosen voice
+        OfflineTts tts;
+        lock (_sync)
+        {
+            _tts ??= LoadTts(VoiceModels.VoiceDirectory(voice), voice);
+            tts = _tts;
+        }
+        var audio = await Task.Run(() => tts.Generate(clean, 1.0f, 0), ct);
+        await PlayAsync((audio.Samples, audio.SampleRate), ct);
+    }
+
+    private async Task PlayAsync((float[] Samples, int Rate) audio, CancellationToken ct)
+    {
+        if (audio.Samples.Length == 0) return;
+        _muted = true;
+        try
+        {
+            if (PlaybackOverride is not null)
+            {
+                await PlaybackOverride(audio.Samples, audio.Rate, ct);
+                return;
+            }
+            var done = new TaskCompletionSource();
+            var provider = new FloatSampleProvider(audio.Samples, audio.Rate);
+            var player = new WaveOutEvent { DesiredLatency = 120 };
+            lock (_sync) { _player = player; }
+            player.PlaybackStopped += (_, _) => done.TrySetResult();
+            player.Init(provider);
+            player.Play();
+            using (ct.Register(() => player.Stop())) await done.Task;
+            player.Dispose();
+            lock (_sync) { if (ReferenceEquals(_player, player)) _player = null; }
+            await Task.Delay(350, CancellationToken.None); // let the room echo die down
+        }
+        finally
+        {
+            _vad?.Clear();
+            _muted = false;
+        }
+    }
+
+    /// <summary>Two soft rising notes: "I'm listening".</summary>
+    private static (float[] Samples, int Rate) Chime()
+    {
+        const int rate = 22050;
+        var notes = new[] { (Freq: 880.0, Ms: 90), (Freq: 1318.5, Ms: 130) };
+        var samples = new List<float>();
+        foreach (var (freq, ms) in notes)
+        {
+            var n = rate * ms / 1000;
+            for (var i = 0; i < n; i++)
+            {
+                var env = Math.Sin(Math.PI * i / n);           // smooth fade in/out
+                samples.Add((float)(0.18 * env * Math.Sin(2 * Math.PI * freq * i / rate)));
+            }
+        }
+        return (samples.ToArray(), rate);
+    }
+
+    private void StopPlayback()
+    {
+        lock (_sync)
+        {
+            try { _player?.Stop(); } catch { /* ignore */ }
+        }
+    }
+
+    // ───────────────────────────── models & devices ─────────────────────────────
+
+    private void LoadRecognition(string dir)
+    {
+        var vadConfig = new VadModelConfig();
+        vadConfig.SileroVad.Model = Path.Combine(dir, VoiceModels.VadFile);
+        vadConfig.SileroVad.Threshold = 0.5f;
+        vadConfig.SileroVad.MinSilenceDuration = 0.6f;   // a short pause ends the sentence
+        vadConfig.SileroVad.MinSpeechDuration = 0.25f;
+        vadConfig.SileroVad.MaxSpeechDuration = 15f;
+        vadConfig.SileroVad.WindowSize = VadWindow;
+        vadConfig.SampleRate = SampleRate;
+        vadConfig.NumThreads = 1;
+        _vad = new VoiceActivityDetector(vadConfig, 30);
+
+        var kwsDir = Path.Combine(dir, VoiceModels.KwsFolder);
+        var keywords = Path.Combine(kwsDir, "silex-keywords.txt");
+        File.WriteAllLines(keywords, VoiceModels.SilexKeywords);
+        var kwsConfig = new KeywordSpotterConfig();
+        kwsConfig.FeatConfig.SampleRate = SampleRate;
+        kwsConfig.FeatConfig.FeatureDim = 80;
+        kwsConfig.ModelConfig.Transducer.Encoder = Path.Combine(kwsDir, VoiceModels.KwsEncoder);
+        kwsConfig.ModelConfig.Transducer.Decoder = Path.Combine(kwsDir, VoiceModels.KwsDecoder);
+        kwsConfig.ModelConfig.Transducer.Joiner = Path.Combine(kwsDir, VoiceModels.KwsJoiner);
+        kwsConfig.ModelConfig.Tokens = Path.Combine(kwsDir, VoiceModels.KwsTokens);
+        kwsConfig.ModelConfig.NumThreads = 1;
+        kwsConfig.ModelConfig.Provider = "cpu";
+        kwsConfig.KeywordsScore = 2.0f;
+        kwsConfig.KeywordsThreshold = 0.05f;   // tuned: no false alarms on ordinary Portuguese speech
+        kwsConfig.KeywordsFile = keywords;
+        _kws = new KeywordSpotter(kwsConfig);
+        _kwsStream = _kws.CreateStream();
+
+        var asrConfig = new OfflineRecognizerConfig();
+        var whisper = Path.Combine(dir, VoiceModels.WhisperFolder);
+        asrConfig.ModelConfig.Whisper.Encoder = Path.Combine(whisper, VoiceModels.WhisperEncoder);
+        asrConfig.ModelConfig.Whisper.Decoder = Path.Combine(whisper, VoiceModels.WhisperDecoder);
+        asrConfig.ModelConfig.Whisper.Language = "pt";
+        asrConfig.ModelConfig.Whisper.Task = "transcribe";
+        asrConfig.ModelConfig.Tokens = Path.Combine(whisper, VoiceModels.WhisperTokens);
+        asrConfig.ModelConfig.NumThreads = Math.Clamp(Environment.ProcessorCount / 2, 2, 6);
+        asrConfig.ModelConfig.Provider = "cpu";
+        _asr = new OfflineRecognizer(asrConfig);
+    }
+
+    private static OfflineTts LoadTts(string dir, string voice)
+    {
+        var cfg = new OfflineTtsConfig();
+        cfg.Model.Vits.Model = Path.Combine(dir, $"pt_BR-{voice}.onnx");
+        cfg.Model.Vits.Tokens = Path.Combine(dir, "tokens.txt");
+        cfg.Model.Vits.DataDir = Path.Combine(dir, "espeak-ng-data");
+        cfg.Model.NumThreads = 2;
+        cfg.Model.Provider = "cpu";
+        cfg.MaxNumSentences = 2;
+        return new OfflineTts(cfg);
+    }
+
+    private void StartMic()
+    {
+        if (WaveInEvent.DeviceCount == 0) throw new InvalidOperationException("No microphone.");
+        _mic = new WaveInEvent { WaveFormat = new WaveFormat(SampleRate, 16, 1), BufferMilliseconds = 100, DeviceNumber = -1 };
+        _mic.DataAvailable += (_, e) =>
+        {
+            var count = e.BytesRecorded / 2;
+            var samples = new float[count];
+            for (var i = 0; i < count; i++) samples[i] = BitConverter.ToInt16(e.Buffer, i * 2) / 32768f;
+            _audio.Writer.TryWrite(samples);
+        };
+        _mic.StartRecording();
+    }
+
+    private void StopMic()
+    {
+        var mic = Interlocked.Exchange(ref _mic, null);
+        if (mic is null) return;
+        try { mic.StopRecording(); } catch { /* device gone */ }
+        mic.Dispose();
+    }
+
+    private void SetState(VoiceState state)
+    {
+        if (State == state) return;
+        State = state;
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        _vad?.Dispose();
+        _kwsStream?.Dispose();
+        _kws?.Dispose();
+        _asr?.Dispose();
+        lock (_sync) { _tts?.Dispose(); _tts = null; }
+    }
+
+    /// <summary>Plays a float buffer through NAudio.</summary>
+    private sealed class FloatSampleProvider : ISampleProvider
+    {
+        private readonly float[] _samples;
+        private int _position;
+
+        public FloatSampleProvider(float[] samples, int rate)
+        {
+            _samples = samples;
+            WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(rate, 1);
+        }
+
+        public WaveFormat WaveFormat { get; }
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            var n = Math.Min(count, _samples.Length - _position);
+            if (n <= 0) return 0;
+            Array.Copy(_samples, _position, buffer, offset, n);
+            _position += n;
+            return n;
+        }
+    }
+}

@@ -74,6 +74,33 @@ public sealed class AiViewModel : ObservableObject
 
     public ObservableCollection<ChatBubble> Messages { get; } = new();
 
+    private VoiceAssistant? _voice;
+
+    /// <summary>The voice assistant (set once at startup) for the microphone button.</summary>
+    public VoiceAssistant? Voice
+    {
+        get => _voice;
+        set
+        {
+            _voice = value;
+            if (_voice is not null) _voice.StateChanged += (_, _) => _dispatcher.BeginInvoke(() =>
+            {
+                Raise(nameof(CanListen));
+                Raise(nameof(IsHearing));
+                ListenCommand.RaiseCanExecuteChanged();
+            });
+        }
+    }
+
+    /// <summary>Voice is on and idle: the microphone button can be used.</summary>
+    public bool CanListen => _voice is { State: VoiceState.Listening or VoiceState.Awake };
+
+    /// <summary>Waiting for a spoken question right now (button highlighted).</summary>
+    public bool IsHearing => _voice?.State == VoiceState.Awake;
+
+    public RelayCommand ListenCommand => _listenCommand ??= new RelayCommand(() => _voice?.ListenNow(), () => CanListen);
+    private RelayCommand? _listenCommand;
+
     public RelayCommand SendCommand { get; }
     public RelayCommand StopCommand { get; }
     public RelayCommand ClearCommand { get; }
@@ -138,13 +165,26 @@ public sealed class AiViewModel : ObservableObject
     {
         var question = _input.Trim();
         if (question.Length == 0 || _isAnswering) return;
+        Input = string.Empty;
+        await AskAsync(question, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Asks the local AI, showing the exchange as chat bubbles, and returns the final answer
+    /// (used by the text box and by the voice assistant).
+    /// </summary>
+    public async Task<string> AskAsync(string question, CancellationToken externalCt)
+    {
+        question = question.Trim();
+        if (question.Length == 0) return string.Empty;
+        if (_isAnswering) _answerCts?.Cancel();
+        while (_isAnswering) await Task.Delay(50, externalCt);
 
         var history = Messages
             .Where(m => !m.IsStreaming && !string.IsNullOrWhiteSpace(m.Text))
             .Select(m => new ChatTurn(m.IsUser ? ChatRole.User : ChatRole.Assistant, m.Text))
             .ToList();
 
-        Input = string.Empty;
         Messages.Add(new ChatBubble(true, question));
         var answer = new ChatBubble(false, string.Empty, streaming: true);
         Messages.Add(answer);
@@ -152,7 +192,7 @@ public sealed class AiViewModel : ObservableObject
         ContentGrew?.Invoke(this, EventArgs.Empty);
 
         IsAnswering = true;
-        var cts = _answerCts = new CancellationTokenSource();
+        var cts = _answerCts = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
         var raw = new System.Text.StringBuilder();
         try
         {
@@ -182,6 +222,7 @@ public sealed class AiViewModel : ObservableObject
             if (ReferenceEquals(_answerCts, cts)) _answerCts = null;
             RaiseState();
         }
+        return answer.Text;
     }
 
     private void Clear()

@@ -64,6 +64,11 @@ public sealed class AppServices : IDisposable
             Volume = new VolumeViewModel(VolumeControl),
             Ai = new AiViewModel(LocalAi, dispatcher),
         };
+
+        // Spoken questions go through the same chat as typed ones (on the UI thread).
+        var ai = Panel.Ai;
+        Voice = new Ai.VoiceAssistant((question, ct) => dispatcher.InvokeAsync(() => ai.AskAsync(question, ct)).Task.Unwrap());
+        ai.Voice = Voice;
     }
 
     public SettingsStore Settings { get; }
@@ -73,6 +78,7 @@ public sealed class AppServices : IDisposable
     public LyricsService Lyrics { get; }
     public VolumeService VolumeControl { get; }
     public Ai.LocalAiService LocalAi { get; }
+    public Ai.VoiceAssistant Voice { get; }
     public SystemMonitorService SystemMonitor { get; }
     public PanelContext Panel { get; }
 
@@ -104,6 +110,7 @@ public sealed class AppServices : IDisposable
         Audio.Dispose();
         Lyrics.Dispose();
         VolumeControl.Dispose();
+        Voice.Dispose();
         LocalAi.Dispose();
         SystemMonitor.Dispose();
         Media.Dispose();

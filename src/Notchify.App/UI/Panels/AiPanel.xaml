@@ -84,6 +84,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Grid>
                 <TextBox x:Name="InputBox" Style="{StaticResource FieldTextBox}" Padding="12,8" FontSize="13" MaxHeight="72"
@@ -105,6 +106,17 @@
             <Button Grid.Column="2" Style="{StaticResource IconButton}" Width="30" Height="30" FontSize="12" Margin="4,0,0,0"
                     Content="&#xE74D;" ToolTip="Limpar conversa" Command="{Binding ClearCommand}"
                     Visibility="{Binding HasMessages, Converter={StaticResource BoolToVis}}" />
+            <!-- Push-to-talk (only when the voice assistant is on) -->
+            <Grid Grid.Column="3" Margin="4,0,0,0" Visibility="{Binding CanListen, Converter={StaticResource BoolToVis}}">
+                <Border Width="30" Height="30" CornerRadius="15" Background="#F5F5F7" IsHitTestVisible="False"
+                        Visibility="{Binding IsHearing, Converter={StaticResource BoolToVis}}" ui:Motion.ShowFade="True" />
+                <Button Style="{StaticResource IconButton}" Width="30" Height="30" FontSize="13" Content="&#xE720;"
+                        ToolTip="Falar (ou diga &quot;Silex&quot;)" Command="{Binding ListenCommand}">
+                    <Button.Foreground>
+                        <SolidColorBrush Color="#A1A1A6" />
+                    </Button.Foreground>
+                </Button>
+            </Grid>
         </Grid>
     </Grid>
 </UserControl>

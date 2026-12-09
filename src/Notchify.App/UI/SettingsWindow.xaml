@@ -176,6 +176,27 @@
                 </StackPanel>
             </Border>
 
+            <!-- Voice -->
+            <TextBlock Style="{StaticResource SectionTitle}" Text="VOZ" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <CheckBox Content="Ouvir &quot;Silex&quot; e responder em voz alta" IsChecked="{Binding EnableVoice}" IsEnabled="{Binding EnableAi}" />
+                    <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,8" Foreground="{StaticResource TextTertiary}"
+                               Text="Diga &quot;Silex&quot; e a pergunta (por exemplo: &quot;Silex, quanto é 15% de 80?&quot;). Tudo roda no seu PC: o áudio do microfone é analisado na memória e nunca é gravado nem enviado. Na primeira vez, baixa cerca de 290 MB de modelos de voz. Pausa sozinho durante jogos em tela cheia." />
+                    <TextBlock Style="{StaticResource Caption}" Text="{Binding VoiceStatus}" Margin="0,0,0,8" Foreground="{StaticResource TextSecondary}" />
+                    <TextBlock Style="{StaticResource Row}" Text="Voz" Foreground="{StaticResource TextSecondary}" Margin="0,0,0,6" />
+                    <WrapPanel>
+                        <RadioButton Style="{StaticResource SegmentButton}" Content="Faber" GroupName="VoiceName"
+                                     IsChecked="{Binding VoiceFaber}" />
+                        <RadioButton Style="{StaticResource SegmentButton}" Content="Cadu" GroupName="VoiceName"
+                                     IsChecked="{Binding VoiceCadu}" />
+                        <RadioButton Style="{StaticResource SegmentButton}" Content="Jeff" GroupName="VoiceName"
+                                     IsChecked="{Binding VoiceJeff}" />
+                        <Button Style="{StaticResource PillButton}" Content="Ouvir a voz" Margin="8,0,0,4" Command="{Binding TestVoiceCommand}" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
             <!-- Data -->
             <TextBlock Style="{StaticResource SectionTitle}" Text="DADOS" />
             <Border Style="{StaticResource Card}">

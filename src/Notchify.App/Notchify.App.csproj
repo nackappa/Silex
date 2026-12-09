@@ -32,6 +32,11 @@
     <PackageReference Include="LLamaSharp" Version="0.30.0" />
     <PackageReference Include="LLamaSharp.Backend.Cpu" Version="0.30.0" />
     <PackageReference Include="LLamaSharp.Backend.Vulkan" Version="0.30.0" />
+    <!-- Voice: wake word + speech-to-text (Whisper) + neural text-to-speech (Piper), all offline.
+         1.x keeps the built-in espeak-ng phonemizer that Piper voices need. -->
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="1.13.8" />
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <PackageReference Include="SharpZipLib" Version="1.4.2" />
     <PackageReference Include="System.Management" Version="10.0.0" />
   </ItemGroup>
 

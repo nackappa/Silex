@@ -101,7 +101,7 @@ public partial class App : Application
             _settingsWindow.Activate();
             return;
         }
-        _settingsVm ??= new SettingsViewModel(_services.Settings);
+        _settingsVm ??= new SettingsViewModel(_services.Settings, _services.Voice);
         _settingsWindow = new SettingsWindow(_settingsVm);
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();

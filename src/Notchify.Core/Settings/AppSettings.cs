@@ -57,6 +57,10 @@ public sealed class AppSettings
     public bool EnableVolume { get; set; } = true;
     /// <summary>The "IA" tab: free AI that runs on this PC (model downloaded on first use).</summary>
     public bool EnableAi { get; set; } = true;
+    /// <summary>Hands-free: listen for "Silex" and answer aloud. Off by default (uses the microphone).</summary>
+    public bool EnableVoice { get; set; }
+    /// <summary>Neural voice used to speak answers ("faber-medium", "cadu-medium", "jeff-medium").</summary>
+    public string VoiceName { get; set; } = "faber-medium";
     public bool EnableSystemMonitor { get; set; } = true;
     public bool EnableNotes { get; set; } = true;
     public bool EnableTimer { get; set; } = true;
@@ -82,6 +86,7 @@ public sealed class AppSettings
         if (!Enum.IsDefined(ExpandMode)) ExpandMode = ExpandMode.Hover;
         if (!Enum.IsDefined(BlinkFrequency)) BlinkFrequency = BlinkFrequency.Normal;
         LastTab ??= "Media";
+        if (VoiceName is not ("faber-medium" or "cadu-medium" or "jeff-medium")) VoiceName = "faber-medium";
         return this;
     }
 

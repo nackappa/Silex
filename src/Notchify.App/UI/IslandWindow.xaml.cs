@@ -214,6 +214,31 @@ public partial class IslandWindow : Window
         media.Changed += (_, _) => { UpdateAudioDemand(); RequestFrames(); };
 
         _services.Panel.Timer.Finished += (_, _) => OnTimerFinished();
+
+        // Voice assistant: the mascot perks up at "Silex" and the panel shows the conversation.
+        var voice = _services.Voice;
+        voice.WakeHeard += (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            _brain.React(MascotReaction.Notification);
+            if (voice.State == Ai.VoiceState.Awake || _state != CapsuleState.Expanded) Peek("Pode falar…", "", 7);
+            RequestFrames();
+        });
+        voice.StateChanged += (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            switch (voice.State)
+            {
+                case Ai.VoiceState.Thinking:
+                    ShowTab("Ai");                      // opens on the AI tab, sticky
+                    break;
+                case Ai.VoiceState.Speaking:
+                    _stickyRemaining = Math.Max(_stickyRemaining, 10); // stay open while it talks
+                    break;
+                case Ai.VoiceState.Listening when _state == CapsuleState.Peek:
+                    _peekRemaining = Math.Min(_peekRemaining, 0.6);
+                    break;
+            }
+            RequestFrames();
+        });
         _services.Settings.Changed += (_, _) => ApplySettings();
     }
 
@@ -222,6 +247,8 @@ public partial class IslandWindow : Window
         var s = _services.Settings.Current;
         s.ApplyTo(_brain.Settings);
         Motion.Speed = s.AnimationSpeed;
+        _services.Voice.Voice = s.VoiceName;
+        if (s.EnableVoice && s.EnableAi) _services.Voice.Start(); else _services.Voice.Stop();
         _services.Panel.Media.ApplySettings();
         CapsuleBrush.Opacity = s.CapsuleOpacity;
         _services.SystemMonitor.Interval = TimeSpan.FromSeconds(s.SystemRefreshSeconds);
@@ -859,6 +886,7 @@ public partial class IslandWindow : Window
     private void SetHidden(bool hidden)
     {
         _hidden = hidden;
+        _services.Voice.Paused = hidden; // no listening during fullscreen games and videos
         if (hidden)
         {
             StopFrames();

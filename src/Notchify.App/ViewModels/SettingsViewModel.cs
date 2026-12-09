@@ -39,9 +39,20 @@ public sealed class SettingsViewModel : ObservableObject
     private readonly SettingsStore _store;
     private readonly Debouncer _saveDebouncer = new(TimeSpan.FromMilliseconds(400));
 
-    public SettingsViewModel(SettingsStore store)
+    private readonly Notchify.App.Ai.VoiceAssistant? _voice;
+
+    public SettingsViewModel(SettingsStore store, Notchify.App.Ai.VoiceAssistant? voice = null)
     {
         _store = store;
+        _voice = voice;
+        TestVoiceCommand = new RelayCommand(async () =>
+        {
+            if (_voice is null) return;
+            try { await _voice.SpeakAsync("Oi! Eu sou o Silex. É só me chamar e fazer a sua pergunta."); }
+            catch (Exception ex) { Notchify.Core.Diagnostics.Log.Warn("Voice test failed.", ex); }
+        });
+        if (_voice is not null)
+            _voice.StateChanged += (_, _) => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => Raise(nameof(VoiceStatus)));
         S.StartWithWindows = AutoStart.IsEnabled() || S.StartWithWindows;
         RefreshMonitors();
         OpenDataFolderCommand = new RelayCommand(() =>
@@ -57,6 +68,34 @@ public sealed class SettingsViewModel : ObservableObject
     public ObservableCollection<MonitorOption> MonitorOptions { get; } = new();
     public RelayCommand OpenDataFolderCommand { get; }
     public RelayCommand ResetCommand { get; }
+    public RelayCommand TestVoiceCommand { get; }
+
+    public bool EnableVoice { get => S.EnableVoice; set { S.EnableVoice = value; Changed(); Raise(nameof(VoiceStatus)); } }
+    public bool VoiceFaber { get => S.VoiceName == "faber-medium"; set { if (value) SetVoice("faber-medium"); } }
+    public bool VoiceCadu { get => S.VoiceName == "cadu-medium"; set { if (value) SetVoice("cadu-medium"); } }
+    public bool VoiceJeff { get => S.VoiceName == "jeff-medium"; set { if (value) SetVoice("jeff-medium"); } }
+
+    private void SetVoice(string name)
+    {
+        if (S.VoiceName == name) return;
+        S.VoiceName = name;
+        Changed();
+        Raise(nameof(VoiceFaber));
+        Raise(nameof(VoiceCadu));
+        Raise(nameof(VoiceJeff));
+    }
+
+    /// <summary>One line telling what the voice assistant is doing right now.</summary>
+    public string VoiceStatus => _voice is null || !S.EnableVoice ? "Desligado." : _voice.State switch
+    {
+        Notchify.App.Ai.VoiceState.Preparing => $"Baixando os arquivos de voz (só na primeira vez)… {Math.Round(_voice.DownloadFraction * 100)}%",
+        Notchify.App.Ai.VoiceState.Listening => "Ouvindo. Diga \"Silex\" e a sua pergunta.",
+        Notchify.App.Ai.VoiceState.Awake => "Pode falar…",
+        Notchify.App.Ai.VoiceState.Thinking => "Pensando…",
+        Notchify.App.Ai.VoiceState.Speaking => "Respondendo…",
+        Notchify.App.Ai.VoiceState.Failed => _voice.Error ?? "Não foi possível iniciar a voz.",
+        _ => "Iniciando…",
+    };
     public string Version => typeof(SettingsViewModel).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
     public string DataFolder => AppPaths.DataDirectory;
 

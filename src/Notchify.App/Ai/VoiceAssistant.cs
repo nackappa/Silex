@@ -1,6 +1,8 @@
 using System.IO;
 using System.Threading.Channels;
+using NAudio.CoreAudioApi;
 using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
 using Notchify.Core;
 using Notchify.Core.Ai;
 using Notchify.Core.Diagnostics;
@@ -46,7 +48,7 @@ public sealed class VoiceAssistant : IDisposable
     private string _voice = VoiceModels.DefaultVoice;
     private DateTime _awakeUntil;
     private volatile bool _muted;     // true while speaking, so it never hears itself
-    private WaveOutEvent? _player;
+    private IWavePlayer? _player;
 
     /// <param name="answer">Asks the AI (shows the exchange in the UI) and returns the answer text.</param>
     public VoiceAssistant(Func<string, CancellationToken, Task<string>> answer)
@@ -337,24 +339,15 @@ public sealed class VoiceAssistant : IDisposable
                 await PlaybackOverride(audio.Samples, audio.Rate, ct);
                 return;
             }
-            var done = new TaskCompletionSource();
-            var provider = new FloatSampleProvider(audio.Samples, audio.Rate);
-            var player = new WaveOutEvent { DesiredLatency = 120 };
-            lock (_sync) { _player = player; }
-            player.PlaybackStopped += (_, _) => done.TrySetResult();
-            player.Init(provider);
-            player.Play();
-            var expected = TimeSpan.FromSeconds(audio.Samples.Length / (double)audio.Rate + 5);
-            using (ct.Register(() => player.Stop()))
+            var seconds = audio.Samples.Length / (double)audio.Rate;
+            var played = await PlayOnceAsync(audio, ct);
+            // A player that stops far too early has failed silently: try the classic one.
+            if (played < seconds * 0.6 && !ct.IsCancellationRequested)
             {
-                if (await Task.WhenAny(done.Task, Task.Delay(expected, CancellationToken.None)) != done.Task)
-                {
-                    Log.Warn("Voice: playback did not report its end; stopping it.");
-                    player.Stop();
-                }
+                Log.Warn($"Voice: WASAPI played only {played:F1}s of {seconds:F1}s; retrying with WaveOut.");
+                played = await PlayWithWaveOutAsync(audio, ct);
             }
-            player.Dispose();
-            lock (_sync) { if (ReferenceEquals(_player, player)) _player = null; }
+            Log.Info($"Voice: played {played:F1}s of {seconds:F1}s.");
             await Task.Delay(350, CancellationToken.None); // let the room echo die down
         }
         finally
@@ -362,6 +355,93 @@ public sealed class VoiceAssistant : IDisposable
             _vad?.Clear();
             _muted = false;
         }
+    }
+
+    /// <summary>
+    /// Plays through WASAPI shared mode on the default output device (what Windows itself
+    /// uses), converted to the device's own mix rate and channel count so no driver-side
+    /// format conversion is needed. Returns how many seconds actually played.
+    /// </summary>
+    private async Task<double> PlayOnceAsync((float[] Samples, int Rate) audio, CancellationToken ct)
+    {
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            using var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            var mix = device.AudioClient.MixFormat;
+            var pcm = ConvertFor(audio.Samples, audio.Rate, mix.SampleRate, mix.Channels);
+            var provider = new FloatSampleProvider(pcm, mix.SampleRate, mix.Channels);
+            using var player = new WasapiOut(device, AudioClientShareMode.Shared, true, 80);
+            return await RunPlayerAsync(player, provider, audio.Samples.Length / (double)audio.Rate, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.Warn("Voice: WASAPI playback failed.", ex);
+            return 0;
+        }
+    }
+
+    /// <summary>Fallback: classic WaveOut with 16-bit PCM (the most widely supported format).</summary>
+    private async Task<double> PlayWithWaveOutAsync((float[] Samples, int Rate) audio, CancellationToken ct)
+    {
+        try
+        {
+            var provider = new FloatSampleProvider(audio.Samples, audio.Rate, 1);
+            using var player = new WaveOutEvent { DesiredLatency = 150 };
+            return await RunPlayerAsync(player, new SampleToWaveProvider16(provider), audio.Samples.Length / (double)audio.Rate, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.Warn("Voice: WaveOut playback failed.", ex);
+            return 0;
+        }
+    }
+
+    private async Task<double> RunPlayerAsync(IWavePlayer player, object source, double seconds, CancellationToken ct)
+    {
+        var done = new TaskCompletionSource();
+        player.PlaybackStopped += (_, e) =>
+        {
+            if (e.Exception is not null) Log.Warn("Voice: the audio device stopped with an error.", e.Exception);
+            done.TrySetResult();
+        };
+        switch (source)
+        {
+            case ISampleProvider sp: player.Init(sp); break;
+            case IWaveProvider wp: player.Init(wp); break;
+        }
+        lock (_sync) { _player = player; }
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        player.Play();
+        using (ct.Register(() => player.Stop()))
+        {
+            if (await Task.WhenAny(done.Task, Task.Delay(TimeSpan.FromSeconds(seconds + 5), CancellationToken.None)) != done.Task)
+            {
+                Log.Warn("Voice: playback did not report its end; stopping it.");
+                _ = Task.Run(() => { try { player.Stop(); } catch { /* ignore */ } });
+            }
+        }
+        lock (_sync) { if (ReferenceEquals(_player, player)) _player = null; }
+        return sw.Elapsed.TotalSeconds;
+    }
+
+    /// <summary>Linear resampling to the device rate and copying mono to every channel.</summary>
+    private static float[] ConvertFor(float[] mono, int fromRate, int toRate, int channels)
+    {
+        var ratio = (double)fromRate / toRate;
+        var frames = (int)(mono.Length / ratio);
+        var output = new float[frames * channels];
+        for (var i = 0; i < frames; i++)
+        {
+            var pos = i * ratio;
+            var j = (int)pos;
+            var f = (float)(pos - j);
+            var a = mono[Math.Min(j, mono.Length - 1)];
+            var b = mono[Math.Min(j + 1, mono.Length - 1)];
+            var v = a + (b - a) * f;
+            for (var c = 0; c < channels; c++) output[i * channels + c] = v;
+        }
+        return output;
     }
 
     /// <summary>Two soft rising notes: "I'm listening".</summary>
@@ -492,10 +572,10 @@ public sealed class VoiceAssistant : IDisposable
         private readonly float[] _samples;
         private int _position;
 
-        public FloatSampleProvider(float[] samples, int rate)
+        public FloatSampleProvider(float[] samples, int rate, int channels)
         {
             _samples = samples;
-            WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(rate, 1);
+            WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(rate, channels);
         }
 
         public WaveFormat WaveFormat { get; }
@@ -504,7 +584,9 @@ public sealed class VoiceAssistant : IDisposable
         {
             var n = Math.Min(count, _samples.Length - _position);
             if (n <= 0) return 0;
-            Array.Copy(_samples, _position, buffer, offset, n);
+            // Element by element on purpose: NAudio may hand us a byte buffer viewed as float[]
+            // (WaveBuffer), which Array.Copy rejects with ArrayTypeMismatchException.
+            for (var i = 0; i < n; i++) buffer[offset + i] = _samples[_position + i];
             _position += n;
             return n;
         }

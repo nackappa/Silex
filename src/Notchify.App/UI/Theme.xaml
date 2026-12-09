@@ -374,7 +374,9 @@
             <Setter.Value>
                 <ControlTemplate TargetType="RepeatButton">
                     <Grid Background="Transparent">
-                        <Border Height="4" CornerRadius="2,0,0,2" Background="{StaticResource TextPrimary}" VerticalAlignment="Center" />
+                        <!-- Starts where the visible track starts (3 px inset) and runs under the dot up to its centre,
+                             so there is no gap between the fill and the dot. -->
+                        <Border Height="4" CornerRadius="2" Background="{StaticResource TextPrimary}" VerticalAlignment="Center" Margin="3,0,-8,0" />
                     </Grid>
                 </ControlTemplate>
             </Setter.Value>
@@ -414,7 +416,9 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Slider">
                     <Grid Background="Transparent">
-                        <Border Height="4" CornerRadius="2" Background="{StaticResource Fill3}" VerticalAlignment="Center" />
+                        <!-- The thumb's hit area is 16 px but the dot is 10 px: inset the track by 3 px each side
+                             so the dot meets the ends exactly at 0 % and 100 %. -->
+                        <Border Height="4" CornerRadius="2" Background="{StaticResource Fill3}" VerticalAlignment="Center" Margin="3,0" />
                         <Track x:Name="PART_Track">
                             <Track.DecreaseRepeatButton>
                                 <RepeatButton Command="Slider.DecreaseLarge" Style="{StaticResource FilledTrackButton}" />

@@ -25,6 +25,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Style="{StaticResource Icon}" Text="&#xF4A5;" FontSize="12" Foreground="{StaticResource TextSecondary}"
                                            VerticalAlignment="Top" Margin="0,3,8,0" />
@@ -32,6 +33,12 @@
                                          MaxWidth="500" Cursor="IBeam" Visibility="{Binding IsWaiting, Converter={StaticResource InvBoolToVis}}" />
                                 <TextBlock Grid.Column="1" Style="{StaticResource Caption}" Text="Pensando…" Margin="2,2,0,0"
                                            Visibility="{Binding IsWaiting, Converter={StaticResource BoolToVis}}" ui:Motion.ShowFade="True" />
+                                <!-- 🔊 read this answer aloud (voice assistant on) -->
+                                <Button Grid.Column="2" Style="{StaticResource IconButton}" Width="24" Height="24" FontSize="11" Margin="6,0,0,0"
+                                        VerticalAlignment="Top" Content="&#xE767;" ToolTip="Ouvir a resposta"
+                                        Command="{Binding DataContext.SpeakBubbleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}"
+                                        Visibility="{Binding DataContext.VoiceOn, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}" />
                             </Grid>
                         </Grid>
                     </DataTemplate>

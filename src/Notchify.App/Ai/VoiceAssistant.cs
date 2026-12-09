@@ -220,10 +220,19 @@ public sealed class VoiceAssistant : IDisposable
         }
 
         SetState(VoiceState.Thinking);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        Log.Info($"Voice: question received ({question.Length} chars).");
         string answer;
         try
         {
-            answer = await _answer(question, ct);
+            // Never let one stuck answer stop the assistant from listening again.
+            answer = await _answer(question, ct).WaitAsync(TimeSpan.FromSeconds(60), ct);
+            Log.Info($"Voice: answer ready ({answer.Length} chars) in {sw.Elapsed.TotalSeconds:F1}s.");
+        }
+        catch (TimeoutException)
+        {
+            Log.Warn("Voice: the answer took too long; listening again.");
+            answer = "Desculpe, demorei demais para responder.";
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -234,7 +243,7 @@ public sealed class VoiceAssistant : IDisposable
         if (!string.IsNullOrWhiteSpace(answer))
         {
             SetState(VoiceState.Speaking);
-            await SpeakAsync(answer, ct);
+            await SpeakSafelyAsync(answer, ct);
         }
         SetState(VoiceState.Listening);
     }
@@ -261,6 +270,44 @@ public sealed class VoiceAssistant : IDisposable
     }
 
     // ───────────────────────────── speaking ─────────────────────────────
+
+    /// <summary>
+    /// Reads an answer aloud from outside the listening loop (typed questions, the 🔊 button).
+    /// The microphone is ignored meanwhile, so the assistant never hears itself.
+    /// </summary>
+    public async Task SayAsync(string text)
+    {
+        var listening = IsRunning && State is VoiceState.Listening or VoiceState.Awake;
+        if (listening) SetState(VoiceState.Speaking);
+        try
+        {
+            await SpeakSafelyAsync(text, CancellationToken.None);
+        }
+        finally
+        {
+            if (listening && State == VoiceState.Speaking) SetState(VoiceState.Listening);
+        }
+    }
+
+    private async Task SpeakSafelyAsync(string text, CancellationToken ct)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            await SpeakAsync(text, ct).WaitAsync(TimeSpan.FromSeconds(90), ct);
+            Log.Info($"Voice: spoke in {sw.Elapsed.TotalSeconds:F1}s.");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Voice: could not speak the answer.", ex);
+            StopPlayback();
+            _muted = false;
+        }
+    }
 
     /// <summary>Reads text aloud with the selected neural voice.</summary>
     public async Task SpeakAsync(string text, CancellationToken ct = default)
@@ -297,7 +344,15 @@ public sealed class VoiceAssistant : IDisposable
             player.PlaybackStopped += (_, _) => done.TrySetResult();
             player.Init(provider);
             player.Play();
-            using (ct.Register(() => player.Stop())) await done.Task;
+            var expected = TimeSpan.FromSeconds(audio.Samples.Length / (double)audio.Rate + 5);
+            using (ct.Register(() => player.Stop()))
+            {
+                if (await Task.WhenAny(done.Task, Task.Delay(expected, CancellationToken.None)) != done.Task)
+                {
+                    Log.Warn("Voice: playback did not report its end; stopping it.");
+                    player.Stop();
+                }
+            }
             player.Dispose();
             lock (_sync) { if (ReferenceEquals(_player, player)) _player = null; }
             await Task.Delay(350, CancellationToken.None); // let the room echo die down

@@ -19,6 +19,8 @@ public class WakeWordTests
     [InlineData("Selex, qual a hora?", "Qual a hora")]
     [InlineData("Cilex, conta 17 vezes 20 e 3.", "Conta 17 vezes 20 e 3")]
     [InlineData("Se elex, me conta uma curiosidade", "Me conta uma curiosidade")]
+    [InlineData("H Celix, qual é a capital do Japão?", "Qual é a capital do Japão")]
+    [InlineData("Silics, qual é a capital da Itália?", "Qual é a capital da Itália")]
     [InlineData("SILEX!", "")]
     [InlineData("Silex.", "")]
     public void Wake_word_is_found_and_the_question_split_off(string heard, string question)

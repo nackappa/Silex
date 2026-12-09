@@ -87,10 +87,21 @@ public sealed class AiViewModel : ObservableObject
             {
                 Raise(nameof(CanListen));
                 Raise(nameof(IsHearing));
+                Raise(nameof(VoiceOn));
                 ListenCommand.RaiseCanExecuteChanged();
             });
         }
     }
+
+    /// <summary>The voice assistant is on (shows the 🔊 button on answers).</summary>
+    public bool VoiceOn => _voice is { IsRunning: true };
+
+    /// <summary>🔊 on an answer: read it (again) aloud.</summary>
+    public RelayCommand SpeakBubbleCommand => _speakBubbleCommand ??= new RelayCommand(p =>
+    {
+        if (p is ChatBubble { Text.Length: > 0 } bubble && _voice is not null) _ = _voice.SayAsync(bubble.Text);
+    });
+    private RelayCommand? _speakBubbleCommand;
 
     /// <summary>Voice is on and idle: the microphone button can be used.</summary>
     public bool CanListen => _voice is { State: VoiceState.Listening or VoiceState.Awake };
@@ -166,7 +177,9 @@ public sealed class AiViewModel : ObservableObject
         var question = _input.Trim();
         if (question.Length == 0 || _isAnswering) return;
         Input = string.Empty;
-        await AskAsync(question, CancellationToken.None);
+        var answer = await AskAsync(question, CancellationToken.None);
+        // With the voice assistant on, typed questions are answered aloud too.
+        if (_voice is { IsRunning: true } && !string.IsNullOrWhiteSpace(answer)) await _voice.SayAsync(answer);
     }
 
     /// <summary>

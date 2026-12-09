@@ -199,7 +199,8 @@ public sealed class LocalAiService : IDisposable
                 .WithAutoFallback(true)
                 .WithLogCallback((level, message) =>
                 {
-                    if (level >= LLamaLogLevel.Error) Log.Warn("llama: " + message.TrimEnd());
+                    // Only real errors; "Continue" lines (progress dots) sort above Error in the enum.
+                    if (level == LLamaLogLevel.Error && message.Trim().Trim('.').Length > 0) Log.Warn("llama: " + message.TrimEnd());
                 });
         }
         catch (Exception ex)

@@ -22,4 +22,21 @@ public static class AppPaths
     public static string SettingsFile => Path.Combine(DataDirectory, "settings.json");
     public static string NotesFile => Path.Combine(DataDirectory, "notes.json");
     public static string LogDirectory => Path.Combine(DataDirectory, "logs");
+
+    /// <summary>
+    /// Large downloaded files (the local AI model). Kept in %LOCALAPPDATA% (not roaming) so they
+    /// never sync across machines; follows NOTCHIFY_DATA_DIR when that override is set.
+    /// </summary>
+    public static string ModelsDirectory
+    {
+        get
+        {
+            var custom = Environment.GetEnvironmentVariable(OverrideVariable);
+            var dir = !string.IsNullOrWhiteSpace(custom)
+                ? Path.Combine(custom, "models")
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Notchify", "models");
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+    }
 }

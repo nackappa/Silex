@@ -83,6 +83,7 @@
                         <RadioButton x:Name="TabSystem" Style="{StaticResource TabButton}" GroupName="Tabs" Content="&#xE9D9;" ToolTip="Sistema" Tag="System" />
                         <RadioButton x:Name="TabNotes" Style="{StaticResource TabButton}" GroupName="Tabs" Content="&#xE70B;" ToolTip="Notas" Tag="Notes" />
                         <RadioButton x:Name="TabTimer" Style="{StaticResource TabButton}" GroupName="Tabs" Content="&#xE916;" ToolTip="Timer e cronômetro" Tag="Timer" />
+                        <RadioButton x:Name="TabAi" Style="{StaticResource TabButton}" GroupName="Tabs" Content="&#xF4A5;" ToolTip="IA (gratuita, no seu PC)" Tag="Ai" />
                     </StackPanel>
                     </Grid>
                 </Border>
@@ -102,6 +103,7 @@
                 <p:SystemPanel x:Name="SystemPage" DataContext="{Binding System}" Visibility="Collapsed" />
                 <p:NotesPanel x:Name="NotesPage" DataContext="{Binding Notes}" Visibility="Collapsed" />
                 <p:TimerPanel x:Name="TimerPage" DataContext="{Binding Timer}" Visibility="Collapsed" />
+                <p:AiPanel x:Name="AiPage" DataContext="{Binding Ai}" Visibility="Collapsed" />
                 <StackPanel x:Name="NothingEnabled" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed">
                     <TextBlock Style="{StaticResource Caption}" Text="Todas as funcionalidades estão desativadas nas configurações." />
                 </StackPanel>

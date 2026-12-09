@@ -47,6 +47,13 @@ Sem o Inno Setup, a pasta `artifacts\publish` já é uma versão portátil: bast
 
 - **Passe o mouse** sobre a cápsula para expandir (ou configure para abrir com clique). Ao sair, ela recolhe após um pequeno atraso.
 - **📌 Fixar** (no canto do painel) mantém o painel aberto. `Esc` recolhe.
+- **IA (gratuita, no seu PC)**: a aba ✨ responde perguntas do dia a dia, explica coisas, traduz e dá ideias.
+  - **Sem configurar nada:** na primeira vez que você abre a aba, o Notchify baixa sozinho o modelo de IA (1,7 GB, uma única vez) e mostra o progresso. Se a internet cair, ele continua de onde parou.
+  - **Grátis e privada:** depois do download funciona sem internet, sem conta e sem chave. As perguntas nunca saem do seu PC.
+  - **Rápida:** usa a placa de vídeo (AMD, NVIDIA ou Intel, via Vulkan) quando há uma. Sem placa compatível, roda no processador, mais devagar.
+  - **Uso:** `Enter` envia, `Shift+Enter` pula linha, ■ interrompe e 🗑 limpa a conversa. A conversa tem contexto: dá para fazer perguntas de continuação.
+  - **Memória:** depois de alguns minutos sem uso, a IA sai da memória e volta em cerca de 1 segundo na próxima pergunta.
+  - **Desligar:** pode ser desligada nas configurações.
 - **Volume**: é o volume geral do Windows, o mesmo da barra de tarefas.
   - Na aba Mídia, ao lado dos controles, há uma barra de volume e um botão de alto-falante que silencia o som. A barra também aparece quando nada está tocando.
   - Com a cápsula fechada, girar a roda do mouse sobre ela muda o volume em passos de 2% e mostra um aviso rápido.
@@ -174,6 +181,7 @@ Notchify.sln
 |---|---|---|
 | Mídia | Global System Media Transport Controls (mesma fonte do painel de volume do Windows): Spotify, Chrome, Edge, Firefox, Media Player e qualquer app que publique sessão de mídia | Só aparece o que o app publica. Alguns sites não informam duração ou posição: nesse caso a barra de progresso fica oculta (nada é inventado). Avançar/voltar/buscar só aparecem quando o app permite |
 | Letras | [LRCLIB](https://lrclib.net), banco de letras gratuito e aberto (sem conta nem chave). Só é consultado quando a letra está aberta, enviando apenas título, artista, álbum e duração da faixa. Cada faixa é buscada uma vez e o resultado fica em `%APPDATA%\Notchify\lyrics-cache`; "não encontrada" é lembrado por um dia. Pode ser desligado nas configurações | Depende do acervo do LRCLIB: faixas raras podem não ter letra ou só ter a versão sem sincronização. Em vídeos do navegador o título nem sempre é o nome da música; o app tenta separar "Artista - Música" e remove "(Official Video)", "Remastered" etc., mas pode não encontrar. Precisa de internet na primeira vez |
+| IA local | [LLamaSharp](https://github.com/SciSharp/LLamaSharp) (llama.cpp) com o modelo [Qwen3 1.7B](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF) (licença Apache 2.0), baixado do repositório oficial no Hugging Face, numa versão fixa e conferida por hash SHA-256. Fica em `%LOCALAPPDATA%\Notchify\models` | É um modelo pequeno: ótimo para perguntas simples, mas pode errar fatos específicos, datas e contas longas. Não sabe de notícias recentes, porque não acessa a internet. O primeiro uso precisa de internet e de 1,7 GB livres. Enquanto responde, usa bastante a placa de vídeo ou o processador |
 | Visualizador | Captura loopback WASAPI do dispositivo de saída padrão + FFT de 2048 pontos (janela Hann, bandas logarítmicas) | Reflete todo o som do sistema, não só o player. Segue a troca de dispositivo padrão |
 | CPU / RAM | `GetSystemTimes`, `GlobalMemoryStatusEx` | — |
 | GPU (uso) | Contadores "GPU Engine" do Windows, agregados como no Gerenciador de Tarefas; fallback pela API do fabricante | — |

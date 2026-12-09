@@ -172,6 +172,7 @@
                     <CheckBox Content="Notificação do Windows ao terminar" IsChecked="{Binding TimerWindowsNotification}" IsEnabled="{Binding EnableTimer}" Margin="18,4,0,4" />
                     <CheckBox Content="Botão de energia (desligar / reiniciar)" IsChecked="{Binding EnablePowerButton}" />
                     <CheckBox Content="Controle de volume (barra na aba Mídia e roda do mouse na cápsula)" IsChecked="{Binding EnableVolume}" />
+                    <CheckBox Content="IA gratuita no seu PC (aba IA; baixa o modelo de 1,7 GB no primeiro uso)" IsChecked="{Binding EnableAi}" />
                 </StackPanel>
             </Border>
 

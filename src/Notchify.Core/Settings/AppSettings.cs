@@ -55,6 +55,8 @@ public sealed class AppSettings
     public bool EnablePowerButton { get; set; } = true;
     /// <summary>Volume slider in the media tab and mouse-wheel volume over the capsule.</summary>
     public bool EnableVolume { get; set; } = true;
+    /// <summary>The "IA" tab: free AI that runs on this PC (model downloaded on first use).</summary>
+    public bool EnableAi { get; set; } = true;
     public bool EnableSystemMonitor { get; set; } = true;
     public bool EnableNotes { get; set; } = true;
     public bool EnableTimer { get; set; } = true;

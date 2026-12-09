@@ -21,6 +21,7 @@ public sealed class PanelContext
     public required TimerViewModel Timer { get; init; }
     public required PowerViewModel Power { get; init; }
     public required VolumeViewModel Volume { get; init; }
+    public required AiViewModel Ai { get; init; }
 }
 
 /// <summary>Composition root: creates and owns every service and view model.</summary>
@@ -45,6 +46,7 @@ public sealed class AppServices : IDisposable
         Audio = new LoopbackAudioService();
         Lyrics = new LyricsService();
         VolumeControl = new VolumeService(dispatcher);
+        LocalAi = new Ai.LocalAiService();
         SystemMonitor = new SystemMonitorService { Interval = TimeSpan.FromSeconds(Settings.Current.SystemRefreshSeconds) };
 
         var clockVm = new ClockViewModel();
@@ -60,6 +62,7 @@ public sealed class AppServices : IDisposable
             Timer = new TimerViewModel(SystemClock.Instance, Settings.Current, () => _settingsSave.Run(SaveSettings)),
             Power = new PowerViewModel(SaveEverything),
             Volume = new VolumeViewModel(VolumeControl),
+            Ai = new AiViewModel(LocalAi, dispatcher),
         };
     }
 
@@ -69,6 +72,7 @@ public sealed class AppServices : IDisposable
     public LoopbackAudioService Audio { get; }
     public LyricsService Lyrics { get; }
     public VolumeService VolumeControl { get; }
+    public Ai.LocalAiService LocalAi { get; }
     public SystemMonitorService SystemMonitor { get; }
     public PanelContext Panel { get; }
 
@@ -100,6 +104,7 @@ public sealed class AppServices : IDisposable
         Audio.Dispose();
         Lyrics.Dispose();
         VolumeControl.Dispose();
+        LocalAi.Dispose();
         SystemMonitor.Dispose();
         Media.Dispose();
     }

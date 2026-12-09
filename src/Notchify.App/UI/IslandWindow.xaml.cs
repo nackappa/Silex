@@ -146,7 +146,7 @@ public partial class IslandWindow : Window
 
     private void WireEvents()
     {
-        foreach (var tab in new[] { TabMedia, TabSystem, TabNotes, TabTimer })
+        foreach (var tab in new[] { TabMedia, TabSystem, TabNotes, TabTimer, TabAi })
             tab.Checked += (s, _) => SelectTab((string)((FrameworkElement)s!).Tag, persist: true);
 
         Capsule.MouseLeftButtonUp += (_, e) =>
@@ -185,6 +185,7 @@ public partial class IslandWindow : Window
         PinButton.Checked += (_, _) => SetPinned(true);
         PinButton.Unchecked += (_, _) => SetPinned(false);
         NotesPage.TypingRequested += (_, _) => EnterTypingMode();
+        AiPage.TypingRequested += (_, _) => EnterTypingMode();
 
         // Any click into a text box: let the window take keyboard focus for typing.
         AddHandler(PreviewMouseDownEvent, new MouseButtonEventHandler((_, e) =>
@@ -229,6 +230,7 @@ public partial class IslandWindow : Window
         TabSystem.Visibility = Vis(s.EnableSystemMonitor);
         TabNotes.Visibility = Vis(s.EnableNotes);
         TabTimer.Visibility = Vis(s.EnableTimer);
+        TabAi.Visibility = Vis(s.EnableAi);
         QuickNoteButton.Visibility = Vis(s.EnableNotes);
         PowerButton.Visibility = Vis(s.EnablePowerButton);
         _services.Panel.Volume.Enabled = s.EnableVolume;
@@ -646,11 +648,12 @@ public partial class IslandWindow : Window
             "System" => s.EnableSystemMonitor,
             "Notes" => s.EnableNotes,
             "Timer" => s.EnableTimer,
+            "Ai" => s.EnableAi,
             _ => false,
         };
     }
 
-    private string? FirstEnabledTab() => new[] { "Media", "System", "Notes", "Timer" }.FirstOrDefault(IsTabEnabled);
+    private string? FirstEnabledTab() => new[] { "Media", "System", "Notes", "Timer", "Ai" }.FirstOrDefault(IsTabEnabled);
 
     private void SelectTab(string tab, bool persist)
     {
@@ -661,6 +664,7 @@ public partial class IslandWindow : Window
             "System" => TabSystem,
             "Notes" => TabNotes,
             "Timer" => TabTimer,
+            "Ai" => TabAi,
             _ => TabMedia,
         };
         if (radio.IsChecked != true) radio.IsChecked = true;
@@ -673,13 +677,14 @@ public partial class IslandWindow : Window
         }
     }
 
-    private UIElement[] Pages => new UIElement[] { MediaPage, SystemPage, NotesPage, TimerPage, NothingEnabled };
+    private UIElement[] Pages => new UIElement[] { MediaPage, SystemPage, NotesPage, TimerPage, AiPage, NothingEnabled };
 
     private UIElement PageFor(string tab) => tab switch
     {
         "System" => SystemPage,
         "Notes" => NotesPage,
         "Timer" => TimerPage,
+        "Ai" => AiPage,
         _ => MediaPage,
     };
 
@@ -716,7 +721,7 @@ public partial class IslandWindow : Window
     /// <summary>Slides the selected-tab pill under the checked tab.</summary>
     private void MoveTabIndicator(bool animate)
     {
-        var radio = new[] { TabMedia, TabSystem, TabNotes, TabTimer }.FirstOrDefault(r => r.IsChecked == true && r.IsVisible);
+        var radio = new[] { TabMedia, TabSystem, TabNotes, TabTimer, TabAi }.FirstOrDefault(r => r.IsChecked == true && r.IsVisible);
         if (radio is null || !TabStrip.IsVisible)
         {
             TabIndicator.Visibility = radio is null && TabStrip.IsLoaded ? Visibility.Hidden : TabIndicator.Visibility;
@@ -791,7 +796,8 @@ public partial class IslandWindow : Window
         return FindAncestor<TextBoxBase>(hit) is not null
                || IsWithin(hit, QuickNoteButton)
                || (NotesPage.IsVisible && IsWithin(hit, NotesPage))
-               || (TimerPage.IsVisible && FindAncestor<TextBoxBase>(hit) is not null);
+               || (TimerPage.IsVisible && FindAncestor<TextBoxBase>(hit) is not null)
+               || (AiPage.IsVisible && IsWithin(hit, AiPage));
     }
 
     private static bool IsWithin(DependencyObject hit, DependencyObject container)

@@ -162,6 +162,11 @@ public struct MascotInput
     public bool MediaPlaying;
     /// <summary>Low-frequency energy of the real system audio, 0..1.</summary>
     public double AudioBass;
+    /// <summary>The voice assistant is working out an answer.</summary>
+    public bool AssistantThinking;
+    /// <summary>The voice assistant is speaking; <see cref="SpeechLevel"/> is the voice loudness 0..1.</summary>
+    public bool AssistantSpeaking;
+    public double SpeechLevel;
 }
 
 /// <summary>User preferences that shape the mascot's behaviour.</summary>

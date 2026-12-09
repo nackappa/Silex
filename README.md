@@ -54,7 +54,7 @@ Sem o Inno Setup, a pasta `artifacts\publish` já é uma versão portátil: bast
   - **Uso:** `Enter` envia, `Shift+Enter` pula linha, ■ interrompe e 🗑 limpa a conversa. A conversa tem contexto: dá para fazer perguntas de continuação.
   - **Memória:** depois de alguns minutos sem uso, a IA sai da memória e volta em cerca de 1 segundo na próxima pergunta.
   - **Desligar:** pode ser desligada nas configurações.
-- **Voz ("Silex")**: diga **"Silex"** e a pergunta numa frase só (por exemplo, *"Silex, quanto é 15% de 80?"*). A IA responde na aba ✨ IA e lê a resposta em voz alta.
+- **Voz ("Silex")**: diga **"Silex"** e a pergunta numa frase só (por exemplo, *"Silex, quanto é 15% de 80?"*). O Notchify responde **em voz alta sem abrir o painel**: o mascote olha para cima enquanto pensa e os olhos balançam no ritmo da voz enquanto fala. A pergunta e a resposta ficam guardadas na aba ✨ IA. Com a voz ligada, as respostas a perguntas digitadas também são lidas, e cada resposta tem um botão 🔊.
   - **Botão de microfone:** o 🎤 na aba IA faz o mesmo sem precisar dizer "Silex".
   - **Ativar:** fica desligado por padrão, porque usa o microfone; ligue em **Configurações → Voz**. Na primeira vez, o Notchify baixa sozinho cerca de 290 MB de modelos de voz.
   - **Vozes:** há três vozes neurais em português do Brasil (Faber, Cadu e Jeff), com botão "Ouvir a voz" para comparar.

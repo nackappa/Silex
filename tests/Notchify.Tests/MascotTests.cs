@@ -299,6 +299,26 @@ public class MascotTests
     }
 
     [Fact]
+    public void Thinking_assistant_looks_up_curious()
+    {
+        var brain = new MascotBrain(seed: 50);
+        var frame = Run(brain, 1.0, _ => Idle(new Vec(0, 200)) with { AssistantThinking = true });
+        Assert.Equal(Expression.Curious, brain.CurrentExpression);
+        Assert.True(frame.LookY < -0.4, $"looks up ({frame.LookY:F2})");
+    }
+
+    [Fact]
+    public void Speaking_assistant_bobs_with_its_voice_even_when_idle_for_long()
+    {
+        var quiet = new MascotBrain(seed: 51);
+        var loud = new MascotBrain(seed: 51);
+        var a = Run(quiet, 1.0, _ => Idle(new Vec(0, 200)) with { AssistantSpeaking = true, SpeechLevel = 0, SystemIdleSeconds = 999 });
+        var b = Run(loud, 1.0, _ => Idle(new Vec(0, 200)) with { AssistantSpeaking = true, SpeechLevel = 1, SystemIdleSeconds = 999 });
+        Assert.Equal(Expression.Happy, loud.CurrentExpression);   // not asleep while talking
+        Assert.True(b.Left.Y < a.Left.Y - 2, $"{b.Left.Y:F2} vs {a.Left.Y:F2}");
+    }
+
+    [Fact]
     public void Custom_behaviors_can_be_registered()
     {
         var brain = new MascotBrain(seed: 16);

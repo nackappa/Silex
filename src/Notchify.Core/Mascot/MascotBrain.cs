@@ -41,6 +41,7 @@ public sealed class MascotBrain
         _jitterR = new Jitter(_random);
 
         Register(new ReactionBehavior());
+        Register(new AssistantBehavior());
         Register(new SleepBehavior());
         Register(new ProximityBehavior());
         Register(new StartleBehavior());

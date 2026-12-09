@@ -66,6 +66,10 @@ public sealed class VoiceAssistant : IDisposable
     public event EventHandler? WakeHeard;
 
     public VoiceState State { get; private set; } = VoiceState.Off;
+
+    /// <summary>Loudness (0..1) of the speech playing right now; drives the mascot's "talking".</summary>
+    public double OutputLevel => _outputLevel;
+    private volatile float _outputLevel;
     public string? Error { get; private set; }
     public double DownloadFraction { get; private set; }
 
@@ -370,7 +374,7 @@ public sealed class VoiceAssistant : IDisposable
             using var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
             var mix = device.AudioClient.MixFormat;
             var pcm = ConvertFor(audio.Samples, audio.Rate, mix.SampleRate, mix.Channels);
-            var provider = new FloatSampleProvider(pcm, mix.SampleRate, mix.Channels);
+            var provider = new FloatSampleProvider(pcm, mix.SampleRate, mix.Channels, l => _outputLevel = l);
             using var player = new WasapiOut(device, AudioClientShareMode.Shared, true, 80);
             return await RunPlayerAsync(player, provider, audio.Samples.Length / (double)audio.Rate, ct);
         }
@@ -386,7 +390,7 @@ public sealed class VoiceAssistant : IDisposable
     {
         try
         {
-            var provider = new FloatSampleProvider(audio.Samples, audio.Rate, 1);
+            var provider = new FloatSampleProvider(audio.Samples, audio.Rate, 1, l => _outputLevel = l);
             using var player = new WaveOutEvent { DesiredLatency = 150 };
             return await RunPlayerAsync(player, new SampleToWaveProvider16(provider), audio.Samples.Length / (double)audio.Rate, ct);
         }
@@ -422,6 +426,7 @@ public sealed class VoiceAssistant : IDisposable
             }
         }
         lock (_sync) { if (ReferenceEquals(_player, player)) _player = null; }
+        _outputLevel = 0;
         return sw.Elapsed.TotalSeconds;
     }
 
@@ -570,11 +575,13 @@ public sealed class VoiceAssistant : IDisposable
     private sealed class FloatSampleProvider : ISampleProvider
     {
         private readonly float[] _samples;
+        private readonly Action<float>? _level;
         private int _position;
 
-        public FloatSampleProvider(float[] samples, int rate, int channels)
+        public FloatSampleProvider(float[] samples, int rate, int channels, Action<float>? level = null)
         {
             _samples = samples;
+            _level = level;
             WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(rate, channels);
         }
 
@@ -586,8 +593,16 @@ public sealed class VoiceAssistant : IDisposable
             if (n <= 0) return 0;
             // Element by element on purpose: NAudio may hand us a byte buffer viewed as float[]
             // (WaveBuffer), which Array.Copy rejects with ArrayTypeMismatchException.
-            for (var i = 0; i < n; i++) buffer[offset + i] = _samples[_position + i];
+            double sum = 0;
+            for (var i = 0; i < n; i++)
+            {
+                var v = _samples[_position + i];
+                buffer[offset + i] = v;
+                sum += v * v;
+            }
             _position += n;
+            // Speech RMS is roughly 0.03 (soft) .. 0.25 (loud); map it to 0..1.
+            _level?.Invoke((float)Math.Clamp(Math.Sqrt(sum / n) * 5, 0, 1));
             return n;
         }
     }

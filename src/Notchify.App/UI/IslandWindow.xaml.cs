@@ -71,6 +71,7 @@ public partial class IslandWindow : Window
     private bool _activatable;
     private UIElement? _currentPage;
     private bool _hovering;
+    private readonly SmoothValue _speech = new(0);
 
     // Tucked: right-click slides the capsule up so only its lower rim peeks from the screen edge.
     private const double TuckedRim = 5, TuckedRimHover = 9;
@@ -217,24 +218,23 @@ public partial class IslandWindow : Window
 
         // Voice assistant: the mascot perks up at "Silex" and the panel shows the conversation.
         var voice = _services.Voice;
+        // Spoken questions are answered "with the eyes": the capsule stays closed, the mascot
+        // looks up while thinking and bobs with its voice while speaking. The exchange is still
+        // kept in the AI tab's history.
         voice.WakeHeard += (_, _) => Dispatcher.BeginInvoke(() =>
         {
             _brain.React(MascotReaction.Notification);
-            if (voice.State == Ai.VoiceState.Awake || _state != CapsuleState.Expanded) Peek("Pode falar…", "", 7);
             RequestFrames();
         });
         voice.StateChanged += (_, _) => Dispatcher.BeginInvoke(() =>
         {
             switch (voice.State)
             {
-                case Ai.VoiceState.Thinking:
-                    ShowTab("Ai");                      // opens on the AI tab, sticky
+                case Ai.VoiceState.Awake when _state != CapsuleState.Expanded:
+                    Peek("Pode falar…", "", 7);   // only when it waits for the question
                     break;
-                case Ai.VoiceState.Speaking:
-                    _stickyRemaining = Math.Max(_stickyRemaining, 10); // stay open while it talks
-                    break;
-                case Ai.VoiceState.Listening when _state == CapsuleState.Peek:
-                    _peekRemaining = Math.Min(_peekRemaining, 0.6);
+                case Ai.VoiceState.Thinking or Ai.VoiceState.Speaking or Ai.VoiceState.Listening when _state == CapsuleState.Peek:
+                    _peekRemaining = Math.Min(_peekRemaining, 0.4);
                     break;
             }
             RequestFrames();
@@ -408,7 +408,10 @@ public partial class IslandWindow : Window
             MediaPage.VisualizerView.SetLevels(_bars.Values);
         }
 
-        // Mascot.
+        // Mascot (it also "talks" while the voice assistant answers).
+        var voiceState = _services.Voice.State;
+        _speech.Target = voiceState == Ai.VoiceState.Speaking ? _services.Voice.OutputLevel : 0;
+        _speech.Update(dt, 0.05);
         var center = MascotCenter();
         var leftEye = new Point(center.X - MascotGeometry.EyeSpacing, center.Y);
         var rightEye = new Point(center.X + MascotGeometry.EyeSpacing, center.Y);
@@ -424,10 +427,14 @@ public partial class IslandWindow : Window
             SystemIdleSeconds = Native.SystemIdleSeconds(),
             MediaPlaying = _services.Media.Current.IsPlaying,
             AudioBass = bass,
+            AssistantThinking = voiceState == Ai.VoiceState.Thinking,
+            AssistantSpeaking = voiceState == Ai.VoiceState.Speaking,
+            SpeechLevel = _speech.Value,
         };
         Mascot.Frame = _brain.Update(dt, input, out var mascotAnimating);
 
-        return anim || mascotAnimating || moved || (audioActive && _services.Media.Current.IsPlaying) || _state == CapsuleState.Peek;
+        return anim || mascotAnimating || moved || (audioActive && _services.Media.Current.IsPlaying) || _state == CapsuleState.Peek
+               || voiceState is Ai.VoiceState.Thinking or Ai.VoiceState.Speaking;
     }
 
     private void UpdateState(bool inside, double dt)

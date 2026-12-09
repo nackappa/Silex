@@ -101,6 +101,36 @@ public sealed class ReactionBehavior : IMascotBehavior
     }
 }
 
+/// <summary>
+/// The voice assistant answers "with the eyes": while thinking the mascot looks up, curious,
+/// with a slow sway; while speaking the eyes bob with the loudness of its own voice.
+/// </summary>
+public sealed class AssistantBehavior : IMascotBehavior
+{
+    public string Name => "Assistant";
+    public int Priority => 95; // above sleep and proximity, below one-shot reactions
+
+    public bool TryGetIntent(MascotContext ctx, out BehaviorIntent intent)
+    {
+        intent = default;
+        var input = ctx.Input;
+        if (input.AssistantSpeaking)
+        {
+            var level = Math.Clamp(input.SpeechLevel, 0, 1);
+            intent = new BehaviorIntent(Expression.Happy, Gaze: new Vec(0, 0.1), BounceY: -2.8 * level);
+            return true;
+        }
+        if (input.AssistantThinking)
+        {
+            // Looking up and to the side, drifting slowly from one side to the other.
+            var sway = Math.Sin(ctx.Time * 2.2) * 0.35;
+            intent = new BehaviorIntent(Expression.Curious, Gaze: new Vec(0.45 + sway, -0.85));
+            return true;
+        }
+        return false;
+    }
+}
+
 /// <summary>Gets drowsy and falls asleep when the computer is idle.</summary>
 public sealed class SleepBehavior : IMascotBehavior
 {

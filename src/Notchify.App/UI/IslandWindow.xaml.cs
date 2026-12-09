@@ -156,6 +156,17 @@ public partial class IslandWindow : Window
             e.Handled = true;
         };
 
+        // Mouse wheel over the closed capsule: Windows volume, with a quick peek of the level.
+        Capsule.MouseWheel += (_, e) =>
+        {
+            if (_state == CapsuleState.Expanded || !_services.Settings.Current.EnableVolume) return;
+            var volume = _services.Panel.Volume;
+            if (!volume.IsAvailable) return;
+            volume.Wheel(Math.Sign(e.Delta) * Math.Max(1, Math.Abs(e.Delta) / Mouse.MouseWheelDeltaForOneLine));
+            Peek("Volume " + volume.PercentText, volume.Glyph, 1.4);
+            e.Handled = true;
+        };
+
         // Right-click anywhere on the capsule/panel tucks it away (or brings it back).
         // Text fields keep their normal copy/paste menu.
         AddHandler(PreviewMouseRightButtonUpEvent, new MouseButtonEventHandler((_, e) =>
@@ -220,6 +231,7 @@ public partial class IslandWindow : Window
         TabTimer.Visibility = Vis(s.EnableTimer);
         QuickNoteButton.Visibility = Vis(s.EnableNotes);
         PowerButton.Visibility = Vis(s.EnablePowerButton);
+        _services.Panel.Volume.Enabled = s.EnableVolume;
         if (!s.EnablePowerButton) _services.Panel.Power.Cancel();
         if (!IsTabEnabled(_tab)) SelectTab(FirstEnabledTab() ?? "Media", persist: false);
         else UpdatePages();

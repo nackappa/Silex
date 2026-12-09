@@ -109,6 +109,7 @@ public sealed class SettingsViewModel : ObservableObject
     public bool EnableNotes { get => S.EnableNotes; set { S.EnableNotes = value; Changed(); } }
     public bool EnableTimer { get => S.EnableTimer; set { S.EnableTimer = value; Changed(); } }
     public bool EnablePowerButton { get => S.EnablePowerButton; set { S.EnablePowerButton = value; Changed(); } }
+    public bool EnableVolume { get => S.EnableVolume; set { S.EnableVolume = value; Changed(); } }
 
     public double SystemRefreshSeconds { get => S.SystemRefreshSeconds; set { S.SystemRefreshSeconds = Math.Round(value * 2) / 2; Changed(); } }
     public bool TimerSound { get => S.TimerSound; set { S.TimerSound = value; Changed(); } }

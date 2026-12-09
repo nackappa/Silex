@@ -47,6 +47,11 @@ Sem o Inno Setup, a pasta `artifacts\publish` já é uma versão portátil: bast
 
 - **Passe o mouse** sobre a cápsula para expandir (ou configure para abrir com clique). Ao sair, ela recolhe após um pequeno atraso.
 - **📌 Fixar** (no canto do painel) mantém o painel aberto. `Esc` recolhe.
+- **Volume**: é o volume geral do Windows, o mesmo da barra de tarefas.
+  - Na aba Mídia, ao lado dos controles, há uma barra de volume e um botão de alto-falante que silencia o som. A barra também aparece quando nada está tocando.
+  - Com a cápsula fechada, girar a roda do mouse sobre ela muda o volume em passos de 2% e mostra um aviso rápido.
+  - O controle acompanha mudanças feitas pelo teclado ou pelo Windows e a troca de fone ou caixa de som.
+  - Pode ser desligado nas configurações.
 - **Energia**: o botão de desligar no topo do painel abre um menu com Reiniciar e Desligar.
   - Nada acontece com um clique só: depois de escolher, começa uma contagem de 5 segundos que dá para cancelar (ou pular com "Agora").
   - Recolher o painel ou apertar `Esc` também cancela.

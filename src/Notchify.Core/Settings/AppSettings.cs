@@ -53,6 +53,8 @@ public sealed class AppSettings
     public bool Tucked { get; set; }
     /// <summary>Show the power button (shut down / restart) in the panel header.</summary>
     public bool EnablePowerButton { get; set; } = true;
+    /// <summary>Volume slider in the media tab and mouse-wheel volume over the capsule.</summary>
+    public bool EnableVolume { get; set; } = true;
     public bool EnableSystemMonitor { get; set; } = true;
     public bool EnableNotes { get; set; } = true;
     public bool EnableTimer { get; set; } = true;

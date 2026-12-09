@@ -171,6 +171,7 @@
                     <CheckBox Content="Som ao terminar o timer" IsChecked="{Binding TimerSound}" IsEnabled="{Binding EnableTimer}" Margin="18,4,0,4" />
                     <CheckBox Content="Notificação do Windows ao terminar" IsChecked="{Binding TimerWindowsNotification}" IsEnabled="{Binding EnableTimer}" Margin="18,4,0,4" />
                     <CheckBox Content="Botão de energia (desligar / reiniciar)" IsChecked="{Binding EnablePowerButton}" />
+                    <CheckBox Content="Controle de volume (barra na aba Mídia e roda do mouse na cápsula)" IsChecked="{Binding EnableVolume}" />
                 </StackPanel>
             </Border>
 

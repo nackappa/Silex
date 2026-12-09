@@ -1,6 +1,6 @@
 ; Inno Setup script for Notchify. Build with scripts\build-installer.ps1.
 #define AppName "Notchify"
-#define AppVersion "1.2.1"
+#define AppVersion "1.3.0"
 #define AppExe "Notchify.exe"
 
 [Setup]

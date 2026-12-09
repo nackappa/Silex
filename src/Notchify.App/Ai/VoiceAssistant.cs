@@ -24,7 +24,7 @@ public enum VoiceState
 /// <summary>
 /// Hands-free assistant: listens for the wake word ("Silex"), transcribes the question,
 /// asks the local AI and reads the answer aloud with a neural voice. Everything runs on
-/// this PC (Silero VAD + Whisper + Piper through sherpa-onnx); the only network use is the
+/// this PC (Silero VAD + keyword spotter + Parakeet + Piper through sherpa-onnx); the only network use is the
 /// one-time model download. The microphone is processed in memory and never recorded.
 /// </summary>
 public sealed class VoiceAssistant : IDisposable
@@ -210,7 +210,7 @@ public sealed class VoiceAssistant : IDisposable
         else
         {
             var match = WakeWord.Match(text);
-            // The spotter is the main detector; Whisper's transcript is the backup and gives the question.
+            // The spotter is the main detector; the transcript is the backup and gives the question.
             if (!match.Matched && spotted) match = new WakeMatch(true, WakeWord.QuestionAfterGarbledWake(text));
             if (!match.Matched) return;
             Log.Info("Wake word heard.");
@@ -509,12 +509,13 @@ public sealed class VoiceAssistant : IDisposable
         _kwsStream = _kws.CreateStream();
 
         var asrConfig = new OfflineRecognizerConfig();
-        var whisper = Path.Combine(dir, VoiceModels.WhisperFolder);
-        asrConfig.ModelConfig.Whisper.Encoder = Path.Combine(whisper, VoiceModels.WhisperEncoder);
-        asrConfig.ModelConfig.Whisper.Decoder = Path.Combine(whisper, VoiceModels.WhisperDecoder);
-        asrConfig.ModelConfig.Whisper.Language = "pt";
-        asrConfig.ModelConfig.Whisper.Task = "transcribe";
-        asrConfig.ModelConfig.Tokens = Path.Combine(whisper, VoiceModels.WhisperTokens);
+        var asrDir = Path.Combine(dir, VoiceModels.AsrFolder);
+        asrConfig.ModelConfig.Transducer.Encoder = Path.Combine(asrDir, VoiceModels.AsrEncoder);
+        asrConfig.ModelConfig.Transducer.Decoder = Path.Combine(asrDir, VoiceModels.AsrDecoder);
+        asrConfig.ModelConfig.Transducer.Joiner = Path.Combine(asrDir, VoiceModels.AsrJoiner);
+        asrConfig.ModelConfig.ModelType = "nemo_transducer";
+        asrConfig.DecodingMethod = "greedy_search";
+        asrConfig.ModelConfig.Tokens = Path.Combine(asrDir, VoiceModels.AsrTokens);
         asrConfig.ModelConfig.NumThreads = Math.Clamp(Environment.ProcessorCount / 2, 2, 6);
         asrConfig.ModelConfig.Provider = "cpu";
         _asr = new OfflineRecognizer(asrConfig);

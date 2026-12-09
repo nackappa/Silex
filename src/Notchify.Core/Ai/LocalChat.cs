@@ -34,11 +34,28 @@ public static class LocalChat
     public const string EndOfTurn = "<|im_end|>";
 
     public const string SystemPrompt =
-        "Você é uma assistente que responde perguntas em português do Brasil. " +
-        "Responda direto ao ponto, de forma curta, clara e simpática (no máximo alguns parágrafos curtos). " +
-        "Não fale sobre si mesma nem explique como sabe as coisas, a menos que perguntem. " +
-        "Se não tiver certeza de um fato, diga isso em vez de inventar. " +
+        "Você é uma assistente que responde em português do Brasil. " +
+        "Responda de forma direta e simples: normalmente uma única frase curta com a resposta. " +
+        "Só dê mais detalhes se a pessoa pedir para explicar, e mesmo assim no máximo duas ou três frases. " +
+        "Não faça introduções, não repita a pergunta de outro jeito, não ofereça ajuda extra no final " +
+        "e não fale sobre si mesma. Se não tiver certeza de um fato, diga que não sabe. " +
         "Você não tem acesso à internet, então não sabe de notícias recentes.";
+
+    /// <summary>
+    /// A few examples of the expected style. Small models copy examples far more reliably
+    /// than they follow instructions, so these keep answers short and direct.
+    /// </summary>
+    public static readonly IReadOnlyList<ChatTurn> StyleExamples = new[]
+    {
+        new ChatTurn(ChatRole.User, "Qual a capital da França?"),
+        new ChatTurn(ChatRole.Assistant, "A capital da França é Paris."),
+        new ChatTurn(ChatRole.User, "Quanto é 15% de 80?"),
+        new ChatTurn(ChatRole.Assistant, "15% de 80 é 12."),
+        new ChatTurn(ChatRole.User, "Quem escreveu Dom Casmurro?"),
+        new ChatTurn(ChatRole.Assistant, "Dom Casmurro foi escrito por Machado de Assis."),
+        new ChatTurn(ChatRole.User, "Me explica o que é fotossíntese."),
+        new ChatTurn(ChatRole.Assistant, "Fotossíntese é o processo em que as plantas usam a luz do sol para transformar água e gás carbônico em açúcar e oxigênio. É assim que elas produzem o próprio alimento."),
+    };
 
     /// <summary>
     /// Prompt for the next answer. Keeps only the most recent turns that fit in
@@ -60,7 +77,7 @@ public static class LocalChat
 
         var sb = new StringBuilder();
         sb.Append("<|im_start|>system\n").Append(SystemPrompt).Append(EndOfTurn).Append('\n');
-        foreach (var turn in kept)
+        foreach (var turn in StyleExamples.Concat(kept))
         {
             sb.Append("<|im_start|>").Append(turn.Role == ChatRole.User ? "user" : "assistant").Append('\n')
               .Append(Sanitize(turn.Text)).Append(EndOfTurn).Append('\n');

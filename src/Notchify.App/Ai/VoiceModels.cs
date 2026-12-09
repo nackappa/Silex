@@ -6,7 +6,8 @@ namespace Notchify.App.Ai;
 /// <summary>
 /// The voice models, downloaded once into %LOCALAPPDATA%\Notchify\models\voice the first
 /// time the voice assistant is turned on. All are freely licensed and pinned by hash:
-/// Silero VAD (MIT), Whisper (MIT) exported by sherpa-onnx, and Piper pt-BR voices whose
+/// Silero VAD (MIT), NVIDIA Parakeet v3 speech recognition (CC-BY-4.0) exported by sherpa-onnx,
+/// a zipformer keyword spotter (Apache-2.0) and Piper pt-BR voices whose
 /// training data is CC0.
 /// </summary>
 public static class VoiceModels
@@ -14,10 +15,13 @@ public static class VoiceModels
     public const string DefaultVoice = "faber-medium";
 
     public const string VadFile = "silero_vad.onnx";
-    public const string WhisperFolder = "whisper-base";
-    public const string WhisperEncoder = "base-encoder.int8.onnx";
-    public const string WhisperDecoder = "base-decoder.int8.onnx";
-    public const string WhisperTokens = "base-tokens.txt";
+    // Speech-to-text: NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), multilingual with strong
+    // Portuguese. Much more accurate than Whisper base on our tests and fast on the CPU.
+    public const string AsrFolder = "parakeet-v3";
+    public const string AsrEncoder = "encoder.int8.onnx";
+    public const string AsrDecoder = "decoder.int8.onnx";
+    public const string AsrJoiner = "joiner.int8.onnx";
+    public const string AsrTokens = "tokens.txt";
 
     // Keyword spotter (streaming zipformer, Apache-2.0): listens for "Silex" continuously and cheaply.
     public const string KwsFolder = "kws";
@@ -38,9 +42,8 @@ public static class VoiceModels
     private static readonly ModelFile Vad = new(Release + "asr-models/silero_vad.onnx", 643_854,
         "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6");
 
-    // Whisper "base": fast on any CPU (~0.5 s per sentence) and good with Portuguese questions.
-    private static readonly ModelFile Whisper = new(Release + "asr-models/sherpa-onnx-whisper-base.tar.bz2", 207_557_382,
-        "911b2083efd7c0dca2ac3b358b75222660dc09fb716d64fbfc417ba6c99ff3de");
+    private static readonly ModelFile Asr = new(Release + "asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2", 487_211_443,
+        "1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9");
 
     private static readonly ModelFile Kws = new(Release + "kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2", 17_626_723,
         "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a");
@@ -61,7 +64,7 @@ public static class VoiceModels
 
     public static bool IsReady(string voice) =>
         File.Exists(Path.Combine(Root, VadFile))
-        && File.Exists(Path.Combine(Root, WhisperFolder, WhisperEncoder))
+        && File.Exists(Path.Combine(Root, AsrFolder, AsrEncoder))
         && File.Exists(Path.Combine(Root, KwsFolder, KwsEncoder))
         && File.Exists(Path.Combine(VoiceDirectory(voice), $"pt_BR-{voice}.onnx"));
 
@@ -70,7 +73,7 @@ public static class VoiceModels
     {
         long total = 0;
         if (!File.Exists(Path.Combine(Root, VadFile))) total += Vad.SizeBytes;
-        if (!File.Exists(Path.Combine(Root, WhisperFolder, WhisperEncoder))) total += Whisper.SizeBytes;
+        if (!File.Exists(Path.Combine(Root, AsrFolder, AsrEncoder))) total += Asr.SizeBytes;
         if (!File.Exists(Path.Combine(Root, KwsFolder, KwsEncoder))) total += Kws.SizeBytes;
         if (!File.Exists(Path.Combine(VoiceDirectory(voice), $"pt_BR-{voice}.onnx"))) total += Voices[voice].File.SizeBytes;
         return total;
@@ -91,14 +94,14 @@ public static class VoiceModels
             done += Vad.SizeBytes;
         }
 
-        var whisperDir = Path.Combine(root, WhisperFolder);
-        if (!File.Exists(Path.Combine(whisperDir, WhisperEncoder)))
+        var asrDir = Path.Combine(root, AsrFolder);
+        if (!File.Exists(Path.Combine(asrDir, AsrEncoder)))
         {
-            var archive = await ModelDownloader.DownloadAsync(Whisper, root, Track(), ct);
-            done += Whisper.SizeBytes;
+            var archive = await ModelDownloader.DownloadAsync(Asr, root, Track(), ct);
+            done += Asr.SizeBytes;
             // Keep only the quantised model and tokens (skips the float weights).
-            await Task.Run(() => ModelDownloader.ExtractTarBz2(archive, whisperDir,
-                name => name is WhisperEncoder or WhisperDecoder or WhisperTokens), ct);
+            await Task.Run(() => ModelDownloader.ExtractTarBz2(archive, asrDir,
+                name => name is AsrEncoder or AsrDecoder or AsrJoiner or AsrTokens), ct);
             File.Delete(archive);
         }
 
@@ -119,6 +122,15 @@ public static class VoiceModels
             await Task.Run(() => ModelDownloader.ExtractTarBz2(archive, voiceDir), ct);
             File.Delete(archive);
         }
+
+        // Earlier versions used Whisper base; free that space now that it is not needed.
+        try
+        {
+            var obsolete = Path.Combine(root, "whisper-base");
+            if (Directory.Exists(obsolete)) Directory.Delete(obsolete, recursive: true);
+        }
+        catch (IOException) { /* in use or locked: try again next time */ }
+        catch (UnauthorizedAccessException) { }
 
         progress(1);
         return root;

@@ -8,7 +8,7 @@ Aplicativo nativo para **Windows 10 (2004+) e Windows 11**, escrito em **C# / WP
 
 ## Instalação e execução
 
-**Mais fácil:** baixe o instalador (`Notchify-Setup-<versão>.exe`) em [Releases](https://github.com/nackappa/Notchify/releases/latest) e execute. Não precisa de administrador nem do .NET instalado. Como o instalador não tem assinatura digital, o SmartScreen do Windows pode avisar na primeira vez: clique em **Mais informações → Executar assim mesmo**.
+**Mais fácil:** baixe o instalador (`Notchify-Setup-<versão>.exe`) em [Releases](https://github.com/nackappa/Silex/releases/latest) e execute. Não precisa de administrador nem do .NET instalado. Como o instalador não tem assinatura digital, o SmartScreen do Windows pode avisar na primeira vez: clique em **Mais informações → Executar assim mesmo**.
 
 ### Opção 1: rodar a partir do código-fonte
 

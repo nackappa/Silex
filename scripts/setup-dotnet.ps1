@@ -9,4 +9,4 @@ Invoke-WebRequest 'https://dot.net/v1/dotnet-install.ps1' -OutFile $script
 Write-Host "Instalando o SDK do .NET 10 em $installDir ..."
 & $script -Channel 10.0 -InstallDir $installDir -NoPath
 & (Join-Path $installDir 'dotnet.exe') --list-sdks
-Write-Host "Pronto. Os scripts do Notchify encontram este SDK automaticamente."
+Write-Host "Pronto. Os scripts do Silex encontram este SDK automaticamente."

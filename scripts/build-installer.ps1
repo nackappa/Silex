@@ -1,4 +1,4 @@
-﻿# Builds the Windows installer (artifacts\installer\Notchify-Setup-<version>.exe) with Inno Setup 6.
+﻿# Builds the Windows installer (artifacts\installer\Silex-Setup-<version>.exe) with Inno Setup 6.
 # Inno Setup is free: https://jrsoftware.org/isinfo.php  (or: winget install JRSoftware.InnoSetup)
 . "$PSScriptRoot\common.ps1"
 
@@ -14,10 +14,10 @@ $iscc = @(
 
 if (-not $iscc) {
     Write-Warning "Inno Setup 6 não encontrado. Instale com 'winget install JRSoftware.InnoSetup' e rode este script novamente."
-    Write-Host "A versão portátil já está pronta em artifacts\publish (basta executar Notchify.exe)."
+    Write-Host "A versão portátil já está pronta em artifacts\publish (basta executar Silex.exe)."
     exit 1
 }
 
-& $iscc (Join-Path $Root 'installer\Notchify.iss')
+& $iscc (Join-Path $Root 'installer\Silex.iss')
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Host "Instalador gerado em artifacts\installer"

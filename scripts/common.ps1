@@ -1,4 +1,4 @@
-﻿# Shared helpers for the Notchify scripts.
+﻿# Shared helpers for the Silex scripts.
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 

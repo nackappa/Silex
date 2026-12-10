@@ -3,7 +3,7 @@
 $dotnet = Get-Dotnet
 $out = Join-Path $Root 'artifacts\publish'
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
-& $dotnet publish (Join-Path $Root 'src\Notchify.App\Notchify.App.csproj') `
+& $dotnet publish (Join-Path $Root 'src\Silex.App\Silex.App.csproj') `
     -c Release -r win-x64 --self-contained true `
     -p:PublishReadyToRun=true -p:DebugType=none -p:DebugSymbols=false `
     -o $out --nologo

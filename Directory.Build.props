@@ -3,10 +3,10 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>1.4.2</Version>
-    <Company>Notchify</Company>
-    <Product>Notchify</Product>
-    <Copyright>© Notchify</Copyright>
+    <Version>1.5.0</Version>
+    <Company>Silex</Company>
+    <Product>Silex</Product>
+    <Copyright>© Silex</Copyright>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
 </Project>

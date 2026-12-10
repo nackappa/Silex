@@ -1,11 +1,11 @@
-﻿# Generates src/Notchify.App/Assets/notchify.ico (16–256 px) from vector drawing code.
+﻿# Generates src/Silex.App/Assets/silex.ico (16–256 px) from vector drawing code.
 # Usage: powershell -ExecutionPolicy Bypass -File scripts\make-icon.ps1
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
 $root = Split-Path -Parent $PSScriptRoot
-$out = Join-Path $root 'src\Notchify.App\Assets\notchify.ico'
-$pngOut = Join-Path $root 'src\Notchify.App\Assets\notchify.png'
+$out = Join-Path $root 'src\Silex.App\Assets\silex.ico'
+$pngOut = Join-Path $root 'src\Silex.App\Assets\silex.png'
 $sizes = 16, 20, 24, 32, 40, 48, 64, 128, 256
 
 function New-RoundedRect([float]$x, [float]$y, [float]$w, [float]$h, [float]$r) {

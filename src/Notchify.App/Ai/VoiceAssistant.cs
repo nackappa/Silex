@@ -159,6 +159,16 @@ public sealed class VoiceAssistant : IDisposable
                 }
                 frame.RemoveRange(0, offset);
 
+                if (_vad!.IsSpeechDetected())
+                {
+                    _lastSpeechAt = DateTime.UtcNow;
+                    PreloadRecognizer(); // loads while the person is still talking
+                }
+                else
+                {
+                    ReleaseIdleModels();
+                }
+
                 while (!_vad!.IsEmpty())
                 {
                     var samples = _vad.Front().Samples;
@@ -195,7 +205,8 @@ public sealed class VoiceAssistant : IDisposable
         var spotted = DateTime.UtcNow - _kwsHitAt < TimeSpan.FromSeconds(samples.Length / (double)SampleRate + 1.5);
         if (spotted) _kwsHitAt = DateTime.MinValue;
 
-        var text = Transcribe(samples);
+        _lastSpeechAt = DateTime.UtcNow;
+        var text = Transcribe(await EnsureRecognizerAsync(), samples);
         Transcribed?.Invoke(this, text);
         if (string.IsNullOrWhiteSpace(text) && !spotted) return;
 
@@ -267,11 +278,11 @@ public sealed class VoiceAssistant : IDisposable
         }
     }
 
-    private string Transcribe(float[] samples)
+    private static string Transcribe(OfflineRecognizer asr, float[] samples)
     {
-        using var stream = _asr!.CreateStream();
+        using var stream = asr.CreateStream();
         stream.AcceptWaveform(SampleRate, samples);
-        _asr.Decode(stream);
+        asr.Decode(stream);
         return stream.Result.Text.Trim();
     }
 
@@ -301,6 +312,7 @@ public sealed class VoiceAssistant : IDisposable
         try
         {
             await SpeakAsync(text, ct).WaitAsync(TimeSpan.FromSeconds(90), ct);
+            _lastSpokeAt = DateTime.UtcNow;
             Log.Info($"Voice: spoke in {sw.Elapsed.TotalSeconds:F1}s.");
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -508,6 +520,63 @@ public sealed class VoiceAssistant : IDisposable
         _kws = new KeywordSpotter(kwsConfig);
         _kwsStream = _kws.CreateStream();
 
+        _modelDir = dir; // the speech recogniser itself is loaded on demand (see EnsureRecognizer)
+    }
+
+    // ───────────────────────────── on-demand models (memory) ─────────────────────────────
+    // The recogniser takes ~700 MB and the voice ~100 MB. They are loaded only when needed
+    // and released after a quiet period, so an idle Notchify stays small.
+
+    private static readonly TimeSpan RecognizerIdle = TimeSpan.FromSeconds(90);
+    private static readonly TimeSpan VoiceIdle = TimeSpan.FromSeconds(60);
+    private string? _modelDir;
+    private Task<OfflineRecognizer>? _asrLoading;
+    private DateTime _lastSpeechAt = DateTime.MinValue;
+    private DateTime _lastSpokeAt = DateTime.MinValue;
+
+    /// <summary>Starts loading the recogniser in the background (as soon as someone starts talking).</summary>
+    private void PreloadRecognizer()
+    {
+        if (_asr is not null || _asrLoading is not null || _modelDir is null) return;
+        var dir = _modelDir;
+        _asrLoading = Task.Run(() => CreateRecognizer(dir));
+    }
+
+    private async Task<OfflineRecognizer> EnsureRecognizerAsync()
+    {
+        if (_asr is not null) return _asr;
+        PreloadRecognizer();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        _asr = await _asrLoading!;
+        _asrLoading = null;
+        Log.Info($"Voice: speech recogniser loaded (waited {sw.Elapsed.TotalSeconds:F1}s).");
+        return _asr;
+    }
+
+    /// <summary>Frees models nobody has needed for a while (called from the listening loop).</summary>
+    private void ReleaseIdleModels()
+    {
+        var now = DateTime.UtcNow;
+        if (_asr is not null && _asrLoading is null && now - _lastSpeechAt > RecognizerIdle && State == VoiceState.Listening)
+        {
+            _asr.Dispose();
+            _asr = null;
+            Log.Info("Voice: speech recogniser released (quiet for a while).");
+        }
+        if (now - _lastSpokeAt > VoiceIdle && State is VoiceState.Listening or VoiceState.Awake)
+        {
+            lock (_sync)
+            {
+                if (_tts is null) return;
+                _tts.Dispose();
+                _tts = null;
+            }
+            Log.Info("Voice: neural voice released.");
+        }
+    }
+
+    private static OfflineRecognizer CreateRecognizer(string dir)
+    {
         var asrConfig = new OfflineRecognizerConfig();
         var asrDir = Path.Combine(dir, VoiceModels.AsrFolder);
         asrConfig.ModelConfig.Transducer.Encoder = Path.Combine(asrDir, VoiceModels.AsrEncoder);
@@ -518,7 +587,7 @@ public sealed class VoiceAssistant : IDisposable
         asrConfig.ModelConfig.Tokens = Path.Combine(asrDir, VoiceModels.AsrTokens);
         asrConfig.ModelConfig.NumThreads = Math.Clamp(Environment.ProcessorCount / 2, 2, 6);
         asrConfig.ModelConfig.Provider = "cpu";
-        _asr = new OfflineRecognizer(asrConfig);
+        return new OfflineRecognizer(asrConfig);
     }
 
     private static OfflineTts LoadTts(string dir, string voice)

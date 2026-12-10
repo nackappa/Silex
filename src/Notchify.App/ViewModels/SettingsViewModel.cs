@@ -48,7 +48,7 @@ public sealed class SettingsViewModel : ObservableObject
         TestVoiceCommand = new RelayCommand(async () =>
         {
             if (_voice is null) return;
-            try { await _voice.SpeakAsync("Oi! Eu sou o Silex. É só me chamar e fazer a sua pergunta."); }
+            try { await _voice.SayAsync("Oi! Eu sou o Silex. É só me chamar e fazer a sua pergunta."); }
             catch (Exception ex) { Notchify.Core.Diagnostics.Log.Warn("Voice test failed.", ex); }
         });
         if (_voice is not null)

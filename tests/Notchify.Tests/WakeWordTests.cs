@@ -30,6 +30,7 @@ public class WakeWordTests
     [InlineData("Silate, quem escreveu Dom Casmurro", "Quem escreveu Dom Casmurro")]
     [InlineData("Sirete, me conta uma curiosidade.", "Me conta uma curiosidade")]
     [InlineData("Eight CX.", "")]
+    [InlineData("Cs, quanto é 17 vezes 23?", "Quanto é 17 vezes 23")]
     [InlineData("Silete, me conta uma curiosidade.", "Me conta uma curiosidade")]
     [InlineData("Siriek, qual é a capital do Japão?", "Qual é a capital do Japão")]
     [InlineData("SILEX!", "")]
